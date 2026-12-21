@@ -1,5 +1,10 @@
 // AES-128 key expansion (FIPS-197 section 5.2).
 //
+// prev always holds the last round key made. it used to come out of
+// round_keys[rnd - 1], an 11 to 1 mux in front of the sboxes, and that was the
+// slowest path in the whole design (docs/timing.md). 128 more flops instead,
+// and it still takes the same 10 cycles.
+//
 // Precomputes all 11 round keys up front instead of expanding on the fly
 // each round - burns ~1400 FFs but the AXI use case is "write the key once,
 // encrypt lots of blocks", so key expansion only happens on a key change and
@@ -33,7 +38,6 @@ module key_expand (
     // previous round key split into words (w[0] is the MSB word like FIPS-197)
     logic [127:0] prev;
     logic [31:0]  pw0, pw1, pw2, pw3;
-    assign prev = round_keys[rnd - 1];
     assign {pw0, pw1, pw2, pw3} = prev;
 
     // rotword then subword on the last word
@@ -59,11 +63,13 @@ module key_expand (
             rnd  <= 4'd0;
         end else if (start) begin
             round_keys[0] <= key;   // round key 0 is just the cipher key
+            prev <= key;
             rnd  <= 4'd1;
             busy <= 1'b1;
             done <= 1'b0;
         end else if (busy) begin
             round_keys[rnd] <= {nw0, nw1, nw2, nw3};
+            prev            <= {nw0, nw1, nw2, nw3};
             if (rnd == 4'd10) begin
                 busy <= 1'b0;
                 done <= 1'b1;
