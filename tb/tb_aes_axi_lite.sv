@@ -520,6 +520,15 @@ module tb_aes_axi_lite;
         if (errors == e0)
             $display("PASS: KEY regs write only, byte enables land in the key");
 
+        // 4c. reset before step 5. step 4b just ran a block, so DONE is high
+        //     and stays high until the next START (KEY_LOAD doesn't clear
+        //     it) - step 5 uses "DONE never came up" as its proof that START
+        //     was dropped, so it needs DONE low going in
+        aresetn <= 1'b0;
+        repeat (3) @(posedge clk);
+        aresetn <= 1'b1;
+        repeat (2) @(posedge clk);
+
         // 5. writing both KEY_LOAD and START at once - key_load has to win.
         //    take two on this test. take one waited and looked at the settled
         //    levels, but KEY_READY was still high from the load above, so
