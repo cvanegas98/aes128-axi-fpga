@@ -167,6 +167,105 @@ module tb_aes_axi_lite;
         rvalid |-> (rd_out > 0))
         else begin $display("FAIL: RVALID with no read outstanding"); errors++; end
 
+    // ---- functional coverage ----
+    //
+    // Mutation testing answers "would the tb notice if the RTL were wrong".
+    // This answers the other question, "did the stimulus actually reach the
+    // situations the register map talks about": every register region
+    // written and read, each byte enable pattern the tests rely on, every
+    // CTRL encoding (and CTRL writes landing while busy), all three AW/W
+    // orderings, both response channels held off by the master, and the
+    // irq in both states. The end of the run prints each group and fails if
+    // anything is below 100%, so a test that silently stops reaching a case
+    // shows up as a FAIL instead of a quieter green.
+
+    // AW/W ordering going into each write handshake. the wrapper only takes a
+    // write once both valids are up, so these record which one waited
+    bit aw_alone = 0, w_alone = 0;
+    always_ff @(posedge clk) begin
+        if (!aresetn || (awvalid && awready)) begin
+            aw_alone <= 1'b0;
+            w_alone  <= 1'b0;
+        end else begin
+            if (awvalid && !wvalid) aw_alone <= 1'b1;
+            if (wvalid && !awvalid) w_alone  <= 1'b1;
+        end
+    end
+
+    covergroup cg_write @(posedge clk iff (aresetn && awvalid && awready));
+        cp_addr: coverpoint awaddr[5:2] {
+            bins ctrl     = {0};
+            bins status   = {1};          // read only, must be swallowed
+            bins key[]    = {[2:5]};
+            bins din[]    = {[6:9]};
+            bins dout     = {[10:13]};    // read only, must be swallowed
+            bins unmapped = {[14:15]};
+        }
+        cp_strb: coverpoint wstrb {
+            bins full      = {4'b1111};
+            bins low_half  = {4'b0011};
+            bins high_half = {4'b1100};
+        }
+        cp_order: coverpoint {aw_alone, w_alone} {
+            bins same_cycle = {2'b00};
+            bins aw_first   = {2'b10};
+            bins w_first    = {2'b01};
+        }
+    endgroup
+
+    covergroup cg_ctrl @(posedge clk iff (aresetn && awvalid && awready && awaddr[5:2] == 0));
+        cp_bits: coverpoint wdata[2:0] {
+            bins clear    = {3'b000};
+            bins key_load = {3'b001};
+            bins start_only = {3'b010};
+            bins both     = {3'b011};     // KEY_LOAD has to win
+            bins irq_en   = {3'b100};
+        }
+        cp_busy: coverpoint dut.busy {
+            bins idle = {1'b0};
+            bins busy = {1'b1};           // must be ignored
+        }
+    endgroup
+
+    covergroup cg_read @(posedge clk iff (aresetn && arvalid && arready));
+        cp_addr: coverpoint araddr[5:2] {
+            bins ctrl     = {0};
+            bins status   = {1};
+            bins key[]    = {[2:5]};      // write only, must read 0
+            bins din[]    = {[6:9]};
+            bins dout[]   = {[10:13]};
+            bins unmapped = {[14:15]};
+        }
+    endgroup
+
+    covergroup cg_resp @(posedge clk iff aresetn);
+        cp_b_held: coverpoint (bvalid && !bready) { bins held = {1'b1}; }
+        cp_r_held: coverpoint (rvalid && !rready) { bins held = {1'b1}; }
+        cp_irq:    coverpoint irq { bins low = {1'b0}; bins high = {1'b1}; }
+    endgroup
+
+    cg_write cov_write = new();
+    cg_ctrl  cov_ctrl  = new();
+    cg_read  cov_read  = new();
+    cg_resp  cov_resp  = new();
+
+    task automatic check_coverage;
+        real c [4];
+        string name [4] = '{"writes", "ctrl", "reads", "responses"};
+        c[0] = cov_write.get_coverage();
+        c[1] = cov_ctrl.get_coverage();
+        c[2] = cov_read.get_coverage();
+        c[3] = cov_resp.get_coverage();
+        for (int i = 0; i < 4; i++) begin
+            if (c[i] < 100.0) begin
+                $display("FAIL: functional coverage, %s at %0.1f%%", name[i], c[i]);
+                errors++;
+            end else begin
+                $display("PASS: functional coverage, %s at 100%%", name[i]);
+            end
+        end
+    endtask
+
     // ---- BFM ----
 
     // Each channel gets its own thread so they can be driven out of step -
@@ -484,6 +583,7 @@ module tb_aes_axi_lite;
         // key the ciphertext changes
         load_key_regs();
         encrypt(vpt, vct);
+        axi_write(6'h38, 32'hffffffff);          // unmapped, swallowed too
         check_reg(6'h38, 32'h0, "unmapped 0x38");
         check_reg(6'h3c, 32'h0, "unmapped 0x3c");
 
@@ -749,6 +849,8 @@ module tb_aes_axi_lite;
         rand_delays = 0;
         if (errors == e0)
             $display("PASS: %0d vectors with randomized skew/stalls", nline);
+
+        check_coverage();
 
         if (errors == 0)
             $display("PASS: aes_axi_lite, %0d blocks through the bus", n);
