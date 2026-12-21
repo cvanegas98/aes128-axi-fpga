@@ -12,6 +12,7 @@ Bytes go out most significant first, same as everywhere else in this project.
 
     python host/board_kat.py COM4              the ladder, A through E
     python host/board_kat.py COM4 --vectors 50 then 50 lines of random_1000
+    python host/board_kat.py COM4 --nist       then all 284 NIST AESAVS vectors
 
 The ladder is in this order on purpose. In step A every input word is
 identical, so word order cannot matter - if A fails it is the build, the
@@ -155,12 +156,15 @@ def main():
     ap.add_argument("--vectors", type=int, default=0,
                     help="also run this many lines of random_1000.txt")
     ap.add_argument("--file", default=None, help="vector file to use")
+    ap.add_argument("--nist", action="store_true",
+                    help="also run all 284 NIST AESAVS vectors (aesavs_kat.txt)")
     args = ap.parse_args()
 
+    here = os.path.dirname(os.path.abspath(__file__))
     vec = args.file
     if vec is None:
-        here = os.path.dirname(os.path.abspath(__file__))
         vec = os.path.join(here, "..", "vectors", "random_1000.txt")
+    nist = os.path.join(here, "..", "vectors", "aesavs_kat.txt")
 
     # 2 seconds is forever for this board - a block is 11 clocks and 16 bytes
     # of reply is 1.4 ms. if nothing has come back in 2 s it is not coming.
@@ -170,6 +174,9 @@ def main():
         print("STATUS 0x%02x  (%s)" % (st, decode_status(st)))
 
         fails = run_ladder(port)
+        if fails == 0 and args.nist:
+            print("NIST AESAVS (GFSbox, KeySbox, VarKey, VarTxt):")
+            fails += run_vectors(port, nist, 10**9)
         if fails == 0 and args.vectors:
             fails += run_vectors(port, vec, args.vectors)
 
