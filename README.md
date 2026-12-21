@@ -14,10 +14,10 @@ FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 | architecture | iterative, one round per clock, round keys expanded once and held in registers |
 | throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 1.53 Gb/s at the measured 131.6 MHz Fmax |
 | latency | 10 cycles start to done |
-| area | 2400 LUT (11.5% of the part), 2471 FF (5.9%), 0 BRAM, 0 DSP |
+| area | 2365 LUT (11.4% of the part), 2471 FF (5.9%), 0 BRAM, 0 DSP |
 | verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, 1000 random vectors from a python model |
 | verification | self checking tb per module, AXI protocol assertions, randomized bus skew/stall soak, functional coverage, every tb mutation tested |
-| on hardware | bring-up ladder + all 1000 random vectors over serial, 0 failures |
+| on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures |
 | security | key registers are write only, the key never comes back out over the bus |
 
 Vivado 2019.2, part xc7a35tcpg236-1 (the Basys 3 Artix-7). No IP cores
@@ -143,7 +143,7 @@ gui-built bitstream.
 
 ## numbers
 
-Post route on the xc7a35t-1: 2400 LUT (11.5% of the part), 2471 FF (5.9%), zero
+Post route on the xc7a35t-1: 2365 LUT (11.4% of the part), 2471 FF (5.9%), zero
 BRAM, zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
 expansion ~11 cycles once per key. That is 128 bits every 110 ns, 1.16 Gb/s
 of core throughput at 100 MHz (1.53 Gb/s at Fmax). The board demo is limited
