@@ -21,6 +21,12 @@
 // block would hand it X. Capturing on the done edge means DOUT always holds
 // the last completed ciphertext and reads 0 out of reset.
 //
+// KEY0-3 are write only: a read returns 0. A crypto core that hands its key
+// back to anyone who can read the bus leaks the key to every other master
+// and to any software bug that dumps the register space, so the key goes in
+// and never comes out. The cost is that software can't check what it wrote,
+// which is what KEY_READY plus a known answer test is for.
+//
 // awprot/arprot exist because AXI4-Lite requires them. The values are
 // ignored - there's no privileged/secure split in a core this small.
 
@@ -231,14 +237,13 @@ module aes_axi_lite #(
     assign s_axi_rresp   = RESP_OKAY;
 
     always_comb begin
-        // unmapped holes and the ctrl pulse bits read back 0
+        // unmapped holes, the ctrl pulse bits and the write only key
+        // registers all read back 0. KEY0-3 deliberately have no branch here.
         rd_data = 32'h0;
         if (rd_word == A_CTRL)
             rd_data = {29'h0, irq_en, 2'b00};
         else if (rd_word == A_STATUS)
             rd_data = {29'h0, done, busy, key_ready};
-        else if (rd_word >= A_KEY0 && rd_word < A_KEY0 + 4)
-            rd_data = key_w[rd_word - A_KEY0];
         else if (rd_word >= A_DIN0 && rd_word < A_DIN0 + 4)
             rd_data = din_w[rd_word - A_DIN0];
         else if (rd_word >= A_DOUT0 && rd_word < A_DOUT0 + 4)

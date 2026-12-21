@@ -310,10 +310,15 @@ module tb_aes_axi_lite;
         end
     endtask
 
-    task automatic load_key(input logic [127:0] k);
-        write_key(k);
+    // KEY_LOAD on whatever KEY0-3 hold right now, without writing them
+    task automatic load_key_regs;
         axi_write(R_CTRL, 32'h1);        // KEY_LOAD
         poll_status(ST_KEY_READY);
+    endtask
+
+    task automatic load_key(input logic [127:0] k);
+        write_key(k);
+        load_key_regs();
     endtask
 
     task automatic encrypt(input logic [127:0] pt, input logic [127:0] exp_ct);
@@ -378,20 +383,43 @@ module tb_aes_axi_lite;
             errors++;
         end
 
-        // 2. plain register readback
-        axi_write(R_KEY0 + 6'h4, 32'hdeadbeef);
-        check_reg(R_KEY0 + 6'h4, 32'hdeadbeef, "KEY1 readback");
+        // 2. plain register readback, and the key registers are write only:
+        //    a key that was written has to read back as 0, every word
         axi_write(R_DIN0 + 6'h8, 32'h01234567);
         check_reg(R_DIN0 + 6'h8, 32'h01234567, "DIN2 readback");
+        write_key(128'h2b7e151628aed2a6abf7158809cf4f3c);
+        for (int i = 0; i < 4; i++)
+            check_reg(R_KEY0 + 6'(4*i), 32'h0, "KEY word read (write only)");
 
-        // 3. byte enables - only the two low bytes should move
-        axi_write(R_KEY0 + 6'h4, 32'hffffffff, 4'b0011);
-        check_reg(R_KEY0 + 6'h4, 32'hdeadffff, "KEY1 after partial write");
+        // 3. byte enables. the key can't be read back any more, so the proof
+        //    that only the strobed bytes moved is the ciphertext: build KEY1
+        //    out of two partial writes over a junk value, with ff filler in
+        //    the unstrobed lanes. a wrapper that ignored wstrb would end up
+        //    with ff bytes in the key, one that inverted it would keep the
+        //    junk, and either way the KAT after step 4 fails. no KEY_LOAD
+        //    yet - step 4 needs the core to still have no key.
+        axi_write(R_KEY0 + 6'h4, 32'hdeadbeef);
+        axi_write(R_KEY0 + 6'h4, 32'h28aeffff, 4'b1100);
+        axi_write(R_KEY0 + 6'h4, 32'hffffd2a6, 4'b0011);
 
         // 4. START before a key is loaded should be dropped on the floor
         axi_write(R_CTRL, 32'h2);
         repeat (4) @(posedge clk);
         check_reg(R_STATUS, 32'h0, "STATUS after START with no key");
+
+        // 4b. now expand the key step 3 assembled and run the FIPS-197 block
+        e0 = errors;
+        load_key_regs();
+        write_din(128'h3243f6a8885a308d313198a2e0370734);
+        axi_write(R_CTRL, 32'h2);
+        poll_status(ST_DONE);
+        read_dout(rb);
+        if (rb !== 128'h3925841d02dc09fbdc118597196a0b32) begin
+            $display("FAIL: key built from partial writes encrypts to %032x", rb);
+            errors++;
+        end
+        if (errors == e0)
+            $display("PASS: KEY regs write only, byte enables land in the key");
 
         // 5. writing both KEY_LOAD and START at once - key_load has to win.
         //    take two on this test. take one waited and looked at the settled
@@ -451,10 +479,11 @@ module tb_aes_axi_lite;
             $display("FAIL: DOUT changed after a write to it: %032x", rb);
             errors++;
         end
-        check_reg(R_KEY0,        32'h2b7e1516, "KEY0 after RO writes");
-        check_reg(R_KEY0 + 6'h4, 32'h28aed2a6, "KEY1 after RO writes");
-        check_reg(R_KEY0 + 6'h8, 32'habf71588, "KEY2 after RO writes");
-        check_reg(R_KEY0 + 6'hc, 32'h09cf4f3c, "KEY3 after RO writes");
+        // the key can't be read back, so re-expand whatever is sitting in
+        // KEY0-3 and rerun the KAT - if a swallowed write had landed in the
+        // key the ciphertext changes
+        load_key_regs();
+        encrypt(vpt, vct);
         check_reg(6'h38, 32'h0, "unmapped 0x38");
         check_reg(6'h3c, 32'h0, "unmapped 0x3c");
 
@@ -631,8 +660,13 @@ module tb_aes_axi_lite;
         aresetn <= 1'b1;
         repeat (2) @(posedge clk);
         bready <= 1'b0;
-        check_reg(R_KEY0,   32'h0, "KEY0 after reset");
         check_reg(R_STATUS, 32'h0, "STATUS after reset");
+        // KEY0 had cafef00d written just before the reset. it reads 0 no
+        // matter what now, so show the reset cleared it by expanding the
+        // registers as they stand and checking against an all zero key
+        // vector (the first lines of random_1000.txt use key 0)
+        load_key_regs();
+        encrypt(reuse_pt[0], reuse_ct[0]);
         if (errors == e0)
             $display("PASS: reset drops a pending response and clears the regs");
 
