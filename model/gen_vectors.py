@@ -8,6 +8,9 @@ Writes into vectors/:
                            key_expand tb's second run uses a different key
   random_1000.txt        - random vectors, seeded so the files are reproducible
   roundstep.txt          - per-step vectors for the subbytes/shiftrows/mixcolumns tbs
+  aesavs_kat.txt         - every AES-128 ECB encrypt vector from the NIST AESAVS
+                           known answer files in vectors/nist/ (GFSbox, KeySbox,
+                           VarKey, VarTxt - 284 vectors)
 
 Vector file format is one vector per line, three 32-digit hex values:
   <key> <plaintext> <ciphertext>
@@ -25,6 +28,7 @@ usage: python gen_vectors.py [-n N] [--seed S]
 
 import argparse
 import random
+import re
 from pathlib import Path
 
 from aes_ref import SBOX, encrypt_block, expand_key, mix_columns, shift_rows, sub_bytes
@@ -35,6 +39,27 @@ FIPS_CT = "3925841d02dc09fbdc118597196a0b32"
 
 # vectors/ dir next to model/
 VECTORS_DIR = Path(__file__).resolve().parent.parent / "vectors"
+
+
+AESAVS_SETS = ["GFSbox", "KeySbox", "VarKey", "VarTxt"]
+
+
+def read_aesavs(path):
+    """(key, pt, ct) for every vector in the [ENCRYPT] section of a NIST
+    .rsp file. The [DECRYPT] half is skipped - this core only encrypts."""
+    vecs, section, cur = [], None, {}
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            section = line
+            continue
+        m = re.match(r"(KEY|PLAINTEXT|CIPHERTEXT) = ([0-9a-fA-F]+)$", line)
+        if section == "[ENCRYPT]" and m:
+            cur[m.group(1)] = bytes.fromhex(m.group(2))
+            if len(cur) == 3:
+                vecs.append((cur["KEY"], cur["PLAINTEXT"], cur["CIPHERTEXT"]))
+                cur = {}
+    return vecs
 
 
 def vector_line(key, pt):
@@ -80,6 +105,21 @@ def main():
         lines.append(vector_line(rng.randbytes(16), rng.randbytes(16)))
     (VECTORS_DIR / f"random_{args.n}.txt").write_text("\n".join(lines[:args.n]) + "\n")
     print(f"wrote random_{args.n}.txt (seed={args.seed})")
+
+    # NIST AESAVS known answer vectors. these are the one input in the repo
+    # that does not come from my model - the expected ciphertext is NIST's,
+    # and the model has to agree with every one of them before the file is
+    # written, so this checks the model as much as it feeds the tbs.
+    avs_lines = []
+    for name in AESAVS_SETS:
+        vecs = read_aesavs(VECTORS_DIR / "nist" / f"ECB{name}128.rsp")
+        for key, pt, ct in vecs:
+            line = vector_line(key, pt)
+            assert line.split()[2] == ct.hex(), f"model disagrees with NIST {name}: {line}"
+            avs_lines.append(line)
+        print(f"  {name}: {len(vecs)} encrypt vectors, model agrees")
+    (VECTORS_DIR / "aesavs_kat.txt").write_text("\n".join(avs_lines) + "\n")
+    print(f"wrote aesavs_kat.txt ({len(avs_lines)} vectors)")
 
     # per-step vectors for the round function modules. same edge cases, plus
     # the round 1 input state from appendix b so I can eyeball the tb output

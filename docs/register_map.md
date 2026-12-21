@@ -20,10 +20,10 @@ there's no privileged or secure distinction in this core.
 |--------|---------|--------|------------------------|
 | 0x00   | CTRL    | rw     | kick off key expand / encrypt |
 | 0x04   | STATUS  | ro     | key ready, busy, done  |
-| 0x08   | KEY0    | rw     | key[127:96]            |
-| 0x0C   | KEY1    | rw     | key[95:64]             |
-| 0x10   | KEY2    | rw     | key[63:32]             |
-| 0x14   | KEY3    | rw     | key[31:0]              |
+| 0x08   | KEY0    | wo     | key[127:96]            |
+| 0x0C   | KEY1    | wo     | key[95:64]             |
+| 0x10   | KEY2    | wo     | key[63:32]             |
+| 0x14   | KEY3    | wo     | key[31:0]              |
 | 0x18   | DIN0    | rw     | plaintext[127:96]      |
 | 0x1C   | DIN1    | rw     | plaintext[95:64]       |
 | 0x20   | DIN2    | rw     | plaintext[63:32]       |
@@ -96,6 +96,17 @@ irq is level high, `DONE & IRQ_EN`. Since DONE is cleared by the next START,
 software clears the interrupt by starting the next block, or by clearing
 IRQ_EN if it's done. No separate write-1-to-clear status register - felt like
 overkill for a core with one interrupt source.
+
+## Write only key
+
+KEY0-3 are write only and always read back 0. (Changed after the first
+version, which had them rw.) A crypto core that hands its key back over the
+bus leaks it to every other master on the interconnect and to any software
+bug that dumps the register space, so the key goes in and never comes out.
+Software can't check what it wrote, and doesn't need to - KEY_READY says the
+key was expanded and a known answer block says it was the right one. The
+key is still sitting in plain flip flops inside the wrapper and the core;
+this closes the bus path, not physical or side channel attacks.
 
 ## Word order
 

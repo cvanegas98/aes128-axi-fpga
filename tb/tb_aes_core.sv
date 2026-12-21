@@ -1,6 +1,9 @@
-// aes_core testbench. Three tests:
+// aes_core testbench. Main tests:
 //   1. the FIPS-197 known answer vector from vectors/fips197_kat.txt
 //   2. every vector in vectors/random_1000.txt (key_load + encrypt each time)
+//   2b. all 284 NIST AESAVS AES-128 encrypt known answer vectors
+//      (GFSbox, KeySbox, VarKey, VarTxt) from vectors/aesavs_kat.txt. the
+//      expected values there are NIST's own, not my model's
 //   3. key reuse - load one key and encrypt several blocks without reloading,
 //      since that's the case the AXI wrapper actually cares about. the first
 //      three lines of random_1000.txt share the all zero key (gen_vectors
@@ -83,7 +86,7 @@ module tb_aes_core;
 
     logic [127:0] vk, vpt, vct;
     logic [127:0] reuse_pt [0:2], reuse_ct [0:2];
-    int fd, cycles, nline;
+    int fd, cycles, nline, e0;
 
     // watchdog - a hang used to just spin forever, which in a scripted run
     // looks the same as still working
@@ -164,6 +167,26 @@ module tb_aes_core;
         end
         $fclose(fd);
         $display("ran %0d vectors from random_1000.txt", nline);
+
+        // 2b. NIST AESAVS known answer tests. GFSbox and VarTxt fix the key
+        //     at 0 and walk the plaintext, KeySbox and VarKey fix the
+        //     plaintext at 0 and walk the key, so between them every sbox
+        //     input shows up on both the data path and the key schedule
+        e0    = errors;
+        fd    = open_vec("aesavs_kat.txt");
+        nline = 0;
+        while ($fscanf(fd, "%h %h %h", vk, vpt, vct) == 3) begin
+            nline++;
+            load_key(vk);
+            encrypt(vpt, vct);
+        end
+        $fclose(fd);
+        if (nline != 284) begin
+            $display("FAIL: aesavs_kat.txt had %0d vectors, expected 284", nline);
+            errors++;
+        end else if (errors == e0) begin
+            $display("PASS: all %0d NIST AESAVS known answer vectors", nline);
+        end
 
         // 3. one key_load, several blocks - key_ready should stay up
         load_key(128'h0);              // the key those first three vectors share
