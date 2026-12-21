@@ -460,8 +460,10 @@ Phase 4 - timing + writeup
   - functional coverage in tb_aes_axi_lite (4 covergroups, fails under
     100%), plus a write to an unmapped address so that bin is reachable.
   - README opens with an at-a-glance table (throughput 1.16 Gb/s at 100 MHz).
-  to do before calling it done: run tb_aes_axi_lite and tb_uart_axi_bridge
-  in xsim (the coverage and the reworked key checks have not run in xsim
-  yet), rebuild the bitstream and refresh the utilization numbers (the key
-  readback mux is gone), and run board_kat.py --nist --vectors 1000 on the
-  board.
+  all closed out the same day: every tb passes in xsim, the bitstream was
+  rebuilt (2365 lut / 2471 ff), and board_kat.py passed all 284 NIST vectors
+  plus the 1000 random ones on the board.
+- 12/21 (later): the 1.16 Gb/s number is the core alone, so the README says
+  that now and gives the bus number next to it. tb_aes_axi_lite times 30
+  blocks through the BFM: 39 cycles per block, 0.33 Gb/s. also noted that the
+  fmax sweep is older than the write only key change.
