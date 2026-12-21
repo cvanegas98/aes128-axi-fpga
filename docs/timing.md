@@ -11,6 +11,8 @@ The sweep was run 9/1. The key registers became write only on 12/21, which
 removed the key readback mux, so the LUT count here is a bit higher than the
 README's (2365). The sweep has not been rerun since.
 
+Everything down to "the fix" is about that version of the design.
+
 ## results
 
 | period  | clock     | WNS     | result |
@@ -53,6 +55,21 @@ per round of key expansion - key_load goes from 10 cycles to ~20 - and
 nothing during encryption, since the encryption path reads round keys that
 are already sitting in registers. Worth doing only as an experiment, the
 board only has a 100 MHz oscillator anyway.
+
+## the fix (12/21)
+
+The register between the mux and the sbox would have cost a cycle per round.
+There's a cheaper way: the round key coming out of that mux is always the one
+that was computed on the cycle before. So key_expand now keeps a second copy of
+the last round key in its own register (prev) and the sboxes read that. No
+mux, no counter in the path, and key expansion still takes 10 cycles. It costs
+128 flops.
+
+    before:  rnd -> 11 to 1 mux -> sbox -> xor -> round_keys_reg
+    after:   prev ----------------> sbox -> xor -> prev / round_keys_reg
+
+Sweep with the fix: not run yet. The number to compare is period - WNS from
+runs that fail, see the notes below.
 
 ## notes on the measurement, learned the hard way
 

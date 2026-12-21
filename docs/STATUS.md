@@ -467,3 +467,8 @@ Phase 4 - timing + writeup
   that now and gives the bus number next to it. tb_aes_axi_lite times 30
   blocks through the BFM: 39 cycles per block, 0.33 Gb/s. also noted that the
   fmax sweep is older than the write only key change.
+- 12/21 (later still): fixed the critical path the sweep kept finding.
+  key_expand keeps the last round key in its own register instead of muxing it
+  back out of round_keys, so the mux is gone and it's still 10 cycles. needs a
+  new sweep, a rebuild and a board run. also a CTRL write with byte 0 not
+  enabled is tested now, removing that check used to pass every tb.

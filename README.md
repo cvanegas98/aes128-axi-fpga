@@ -169,8 +169,8 @@ the same key_expand path at every period: round counter -> round key mux ->
 sbox -> xor, 75-80% routing delay. docs/timing.md has the sweep table, the
 path anatomy, and what the numbers taught me about trusting failing runs
 over passing ones. (The sweep is from 9/1, before the key registers went
-write only on 12/21. The current build still meets 100 MHz but the sweep has
-not been rerun on it.)
+write only on 12/21. That path has since been fixed for 128 flops and no extra
+cycles, see docs/timing.md. New sweep, area and timing numbers coming.)
 
 ## trying it yourself, all in the gui
 
