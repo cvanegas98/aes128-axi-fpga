@@ -443,3 +443,25 @@ Phase 4 - timing + writeup
   the whole plan is the maybe-pipelined comparison, which stays a maybe -
   the board clock is 100 MHz and the ceiling is already characterized, so
   it would be for curiosity, not for the writeup.
+- 12/21: polish pass after a review of the repo against what interviewers
+  poke at.
+  - NIST AESAVS vectors. "FIPS KAT" was one vector. vectors/nist/ now has
+    NIST's own AES-128 ECB known answer files (GFSbox, KeySbox, VarKey,
+    VarTxt), gen_vectors.py asserts the model matches all 284 encrypt
+    vectors before writing aesavs_kat.txt, tb_aes_core runs them, and
+    board_kat.py --nist runs them on the board.
+  - KEY0-3 are write only now. reading the key back over the bus was a
+    leak. the AXI tb lost its key readback checks, so byte enables are now
+    proven through the ciphertext instead: KEY1 is assembled from two
+    partial writes over a junk value with ff in the unstrobed lanes, then
+    the FIPS block has to come out right. the "RO writes didn't land in the
+    key" and "reset cleared the key" checks became re-expand + known answer
+    checks the same way.
+  - functional coverage in tb_aes_axi_lite (4 covergroups, fails under
+    100%), plus a write to an unmapped address so that bin is reachable.
+  - README opens with an at-a-glance table (throughput 1.16 Gb/s at 100 MHz).
+  to do before calling it done: run tb_aes_axi_lite and tb_uart_axi_bridge
+  in xsim (the coverage and the reworked key checks have not run in xsim
+  yet), rebuild the bitstream and refresh the utilization numbers (the key
+  readback mux is gone), and run board_kat.py --nist --vectors 1000 on the
+  board.
