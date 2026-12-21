@@ -450,6 +450,7 @@ module tb_aes_axi_lite;
     logic [127:0] reuse_pt [0:2], reuse_ct [0:2];
     logic [31:0]  d;
     int fd, nline, e0;
+    longint t0;
 
     // watchdog - a hang (dead handshake, done that never comes) used to just
     // spin forever, which in a scripted run looks the same as still working
@@ -642,6 +643,15 @@ module tb_aes_axi_lite;
                 errors++;
             end
         end
+
+        // 10b. how long a block really takes over the bus: 4 DIN writes, the
+        //      START write, polling DONE, 4 DOUT reads, one at a time. this
+        //      is the readme's bus throughput number (the core alone is 11)
+        t0 = $time;
+        for (int i = 0; i < 30; i++)
+            encrypt(reuse_pt[i % 3], reuse_ct[i % 3]);
+        $display("bus throughput: %0d clocks per block, one transaction at a time",
+                 ($time - t0) / 10 / 30);
 
         // 11. START while busy is dropped. the register map promises this and
         //     nothing tested it - no CTRL write ever landed while the core
