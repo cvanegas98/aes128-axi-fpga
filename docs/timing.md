@@ -62,14 +62,41 @@ The register between the mux and the sbox would have cost a cycle per round.
 There's a cheaper way: the round key coming out of that mux is always the one
 that was computed on the cycle before. So key_expand now keeps a second copy of
 the last round key in its own register (prev) and the sboxes read that. No
-mux, no counter in the path, and key expansion still takes 10 cycles. It costs
-128 flops.
+mux, no counter in the path, and key expansion still takes 10 cycles.
 
     before:  rnd -> 11 to 1 mux -> sbox -> xor -> round_keys_reg
     after:   prev ----------------> sbox -> xor -> prev / round_keys_reg
 
-Sweep with the fix: not run yet. The number to compare is period - WNS from
-runs that fail, see the notes below.
+Both versions swept on the same day, same script, same Vivado:
+
+| period  | clock     | before | after  |
+|--------:|----------:|-------:|-------:|
+|  7.6 ns | 131.6 MHz | +0.056 |        |
+|  7.0 ns | 142.9 MHz | -0.701 |        |
+|  6.6 ns | 151.5 MHz |        | +0.199 |
+|  6.2 ns | 161.3 MHz |        | +0.358 |
+|  5.8 ns | 172.4 MHz |        | +0.160 |
+
+(WNS in ns.) So 131.6 -> 172.4 MHz, 31% faster, and that's a floor and not the
+ceiling because nothing has failed yet.
+
+At all three periods the slowest path is now the reset: rst_sync to flops all
+over the chip, zero logic levels, over 90% routing. That's fanout and
+distance, not a slow piece of logic. The next step would be more copies of the
+reset register, not another pipeline stage.
+
+Board build, before and after:
+
+|      | before | after |
+|------|-------:|------:|
+| LUT  | 2365   | 1863  |
+| FF   | 2471   | 2602  |
+| BRAM | 0      | 1.5   |
+
+The BRAM was a surprise. A register right in front of a lookup table is
+exactly what a block RAM is, so once prev was there Vivado moved the four key
+expansion sboxes into block RAM by itself (3 of the half size ones). The 16
+sboxes in the encrypt path are still LUTs.
 
 ## notes on the measurement, learned the hard way
 
