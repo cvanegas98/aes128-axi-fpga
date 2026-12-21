@@ -7,6 +7,10 @@ nothing shared between attempts) through the same synth / opt / place /
 phys_opt / route steps as the real build. All numbers are post route,
 xc7a35tcpg236-1 (the Basys 3 part, slowest speed grade), Vivado 2019.2.
 
+The sweep was run 9/1. The key registers became write only on 12/21, which
+removed the key readback mux, so the LUT count here is a bit higher than the
+README's (2365). The sweep has not been rerun since.
+
 ## results
 
 | period  | clock     | WNS     | result |
