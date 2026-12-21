@@ -1,7 +1,8 @@
 // AES sbox (FIPS-197 figure 7). Pure combinational lookup.
 // One byte in, one byte out. The core instantiates 16 of these for
 // subbytes and key expansion uses 4 more.
-// Synthesizes to LUTs/distributed ROM on the Artix-7.
+// The 16 in subbytes turn into LUTs on the Artix-7. The 4 in key expansion
+// have a register right in front of them, so vivado can put those in block RAM.
 
 `timescale 1ns / 1ps
 

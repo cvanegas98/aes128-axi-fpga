@@ -225,6 +225,10 @@ module tb_aes_axi_lite;
             bins idle = {1'b0};
             bins busy = {1'b1};           // must be ignored
         }
+        cp_byte0: coverpoint wstrb[0] {
+            bins on  = {1'b1};
+            bins off = {1'b0};            // must be ignored too
+        }
     endgroup
 
     covergroup cg_read @(posedge clk iff (aresetn && arvalid && arready));
@@ -521,7 +525,18 @@ module tb_aes_axi_lite;
         if (errors == e0)
             $display("PASS: KEY regs write only, byte enables land in the key");
 
-        // 4c. reset before step 5. step 4b just ran a block, so DONE is high
+        // 4c. a CTRL write with the bottom byte not enabled has to do nothing.
+        //     all three bits are set in it, so a wrapper that forgot to check
+        //     wstrb[0] goes off and expands the key again (KEY_READY drops
+        //     and stays down longer than the read takes) and turns IRQ_EN on
+        e0 = errors;
+        axi_write(R_CTRL, 32'h7, 4'b1110);
+        check_reg(R_STATUS, 32'h5, "STATUS after CTRL write without byte 0");
+        check_reg(R_CTRL, 32'h0, "IRQ_EN after CTRL write without byte 0");
+        if (errors == e0)
+            $display("PASS: CTRL write without byte 0 is ignored");
+
+        // 4d. reset before step 5. step 4b just ran a block, so DONE is high
         //     and stays high until the next START (KEY_LOAD doesn't clear
         //     it) - step 5 uses "DONE never came up" as its proof that START
         //     was dropped, so it needs DONE low going in

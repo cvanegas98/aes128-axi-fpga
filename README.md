@@ -4,7 +4,7 @@
 
 AES-128 encrypt-only core in SystemVerilog with an AXI4-Lite wrapper and a
 UART command bridge, running on a Basys 3. Iterative, one round per clock:
-11 cycles per block in the core at 100 MHz on the board, measured Fmax ~132 MHz.
+11 cycles per block in the core at 100 MHz on the board, measured Fmax 185 MHz.
 Everything is verified against a python model that is itself checked against
 FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 
@@ -14,10 +14,10 @@ FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 |---|---|
 | what | AES-128 encrypt core + AXI4-Lite slave + UART-to-AXI bridge, on a Basys 3 (Artix-7 xc7a35t) |
 | architecture | iterative, one round per clock, round keys expanded once and held in registers |
-| core throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 1.53 Gb/s at the measured 131.6 MHz Fmax |
+| core throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 2.15 Gb/s at the measured 185.2 MHz Fmax |
 | over the AXI bus | 39 cycles per block with a simple one-transaction-at-a-time master: 0.33 Gb/s at 100 MHz |
 | latency | 10 cycles start to done |
-| area | 2365 LUT (11.4% of the part), 2471 FF (5.9%), 0 BRAM, 0 DSP |
+| area | 1863 LUT (9.0% of the part), 2602 FF (6.3%), 1.5 BRAM, 0 DSP |
 | verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, 1000 random vectors from a python model |
 | verification | self checking tb per module, AXI protocol assertions, randomized bus skew/stall soak, functional coverage, every tb mutation tested |
 | on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures |
@@ -146,10 +146,10 @@ gui-built bitstream.
 
 ## numbers
 
-Post route on the xc7a35t-1: 2365 LUT (11.4% of the part), 2471 FF (5.9%), zero
-BRAM, zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
+Post route on the xc7a35t-1: 1863 LUT (9.0% of the part), 2602 FF (6.3%), 1.5
+BRAM (the four key expansion sboxes), zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
 expansion ~11 cycles once per key. That is 128 bits every 110 ns, 1.16 Gb/s
-of core throughput at 100 MHz (1.53 Gb/s at Fmax).
+of core throughput at 100 MHz (2.15 Gb/s at 185.2 MHz).
 
 That is the core by itself. Over the bus every block also needs 4 DIN
 writes, the START write, STATUS polls and 4 DOUT reads. tb_aes_axi_lite
@@ -162,15 +162,20 @@ by the 115200 baud serial link long before the core, about 2.9 ms of
 serial time per block (33 bytes at 10 bits each) against 0.11 us of
 encryption.
 
-Timing closes at the board's 100 MHz with margin. Measured Fmax is 131.6
-MHz - found by tightening the constraint until routing gave up, not by
-quoting the post-synth estimate (159 MHz, and wrong). The critical path is
-the same key_expand path at every period: round counter -> round key mux ->
-sbox -> xor, 75-80% routing delay. docs/timing.md has the sweep table, the
-path anatomy, and what the numbers taught me about trusting failing runs
-over passing ones. (The sweep is from 9/1, before the key registers went
-write only on 12/21. The current build still meets 100 MHz but the sweep has
-not been rerun on it.)
+Timing closes at the board's 100 MHz with 2.5 ns to spare (WNS +2.516 ns).
+To see how fast it can really go, vivado/fmax_sweep.tcl tightens the clock and
+reruns the whole flow:
+
+| | fastest clock met | slowest path |
+|---|---|---|
+| before | 131.6 MHz | round counter -> round key mux -> sbox -> xor |
+| after  | 185.2 MHz | sbox -> xor in key_expand, with the encrypt round right behind it |
+
+The fix was noticing that the round key coming out of that mux is always the
+one computed on the cycle before, so key_expand keeps it in a register and the
+mux is gone. Same 10 cycles, 41% faster. It fails at 5.0 ns (200 MHz), so the
+limit is about 185-190 MHz. docs/timing.md has the whole table and what the
+numbers taught me about trusting failing runs over passing ones.
 
 ## trying it yourself, all in the gui
 
