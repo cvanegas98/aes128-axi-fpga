@@ -6,6 +6,20 @@ UART command bridge, running on a Basys 3. Iterative, one round per clock:
 Everything is verified against a python model that is itself checked against
 FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 
+## at a glance
+
+| | |
+|---|---|
+| what | AES-128 encrypt core + AXI4-Lite slave + UART-to-AXI bridge, on a Basys 3 (Artix-7 xc7a35t) |
+| architecture | iterative, one round per clock, round keys expanded once and held in registers |
+| throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 1.53 Gb/s at the measured 131.6 MHz Fmax |
+| latency | 10 cycles start to done |
+| area | 2365 LUT (11.4% of the part), 2471 FF (5.9%), 0 BRAM, 0 DSP |
+| verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, 1000 random vectors from a python model |
+| verification | self checking tb per module, AXI protocol assertions, randomized bus skew/stall soak, functional coverage, every tb mutation tested |
+| on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures |
+| security | key registers are write only, the key never comes back out over the bus |
+
 Vivado 2019.2, part xc7a35tcpg236-1 (the Basys 3 Artix-7). No IP cores
 anywhere, on purpose - nothing to regenerate or version-match, the whole
 design is the .sv files in this repo.
@@ -43,7 +57,7 @@ broke, leds are the only output left.
 |-----------|--------|--------|------------------------------------|
 | 0x00      | CTRL   | rw     | KEY_LOAD / START (write 1 to pulse), IRQ_EN |
 | 0x04      | STATUS | ro     | KEY_READY, BUSY, DONE              |
-| 0x08-0x14 | KEY0-3 | rw     | key, msb word first                |
+| 0x08-0x14 | KEY0-3 | wo     | key, msb word first - reads 0, the key never comes back out |
 | 0x18-0x24 | DIN0-3 | rw     | plaintext, msb word first          |
 | 0x28-0x34 | DOUT0-3| ro     | ciphertext - a holding register captured on
                                 the done edge, never the core's live state |
@@ -64,13 +78,22 @@ against pycryptodome and the FIPS-197 appendix vectors, then generates the
 vector files everything downstream reads - nothing in a testbench compares
 against a value I typed in twice.
 
+NIST's own answers are the judge of the judge. vectors/nist/ holds the
+AESAVS known answer files for AES-128 ECB (GFSbox, KeySbox, VarKey, VarTxt,
+straight from NIST's CAVP set), and gen_vectors.py refuses to write
+aesavs_kat.txt unless the model agrees with all 284 encrypt vectors. GFSbox
+and VarTxt hold the key at 0 and walk the plaintext, KeySbox and VarKey hold
+the plaintext at 0 and walk the key, so between them every sbox input is hit
+on both the data path and the key schedule. tb_aes_core runs all 284, and
+host/board_kat.py --nist runs them on the board.
+
 Every module has its own self checking testbench, verified bottom up before
 anything was stacked on top: sbox against all 256 entries, key_expand
 against all 11 Appendix A round keys (with two different keys, after
 learning that reruns under the same key can pass on stale state), the round
 function steps against per-step model output, then the core against the
-FIPS KAT plus 1000 random vectors plus key reuse and reset recovery - 1006
-blocks.
+FIPS KAT plus 1000 random vectors plus the 284 NIST AESAVS vectors plus key
+reuse and reset recovery - 1290 blocks.
 
 No testbench drives a DUT with its sibling. The uart_rx tb bit-bangs its
 stimulus straight from the 8N1 definition and the uart_tx tb decodes with
@@ -81,6 +104,17 @@ written BFM, but the protocol assertions watching the wires are written
 from IHI 0022 A3.2, not from what my BFM happens to do, and the UART bridge
 is a second, independently written AXI master run against the same slave
 under the same assertions.
+
+Coverage is measured, not assumed. tb_aes_axi_lite has covergroups on the
+bus: every register region written and read (including writes to read only
+and unmapped addresses), each byte enable pattern the tests depend on, every
+CTRL encoding plus CTRL writes that land while the core is busy, all three
+AW/W orderings, both response channels held off by the master, and the irq
+in both states. The tb fails if any group is under 100%, so a test that
+quietly stops reaching its case turns red instead of staying green.
+Mutation testing (next) answers the opposite question - coverage says the
+stimulus got there, mutation says the checks would notice if the RTL were
+wrong once it did.
 
 Everything is mutation tested. Break the RTL on purpose in a scratch copy
 and the tb has to fail; a test that cannot fail is not a test. This is not
@@ -109,9 +143,13 @@ gui-built bitstream.
 
 ## numbers
 
-Post route on the xc7a35t-1: 2410 LUT (12% of the part), 2470 FF, zero
+Post route on the xc7a35t-1: 2365 LUT (11.4% of the part), 2471 FF (5.9%), zero
 BRAM, zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
-expansion ~11 cycles once per key.
+expansion ~11 cycles once per key. That is 128 bits every 110 ns, 1.16 Gb/s
+of core throughput at 100 MHz (1.53 Gb/s at Fmax). The board demo is limited
+by the 115200 baud serial link long before the core, about 2.9 ms of
+serial time per block (33 bytes at 10 bits each) against 0.11 us of
+encryption.
 
 Timing closes at the board's 100 MHz with margin. Measured Fmax is 131.6
 MHz - found by tightening the constraint until routing gave up, not by
@@ -137,8 +175,9 @@ over passing ones.
        pip install pyserial
        python host/board_kat.py COM5        (whatever port the board got)
 
-   that runs the bring-up ladder; add --vectors 1000 to push every line of
-   random_1000.txt through the board with the python model as the judge.
+   that runs the bring-up ladder; add --nist to run all 284 NIST AESAVS
+   vectors, and --vectors 1000 to push every line of random_1000.txt through
+   the board with the python model as the judge.
 
 note: create_project.tcl enables post-place phys_opt_design on impl_1 so the
 gui runs the same implementation steps as the batch script below. the
@@ -167,6 +206,7 @@ and the fmax sweep, one period per run:
 
     model/        python golden model + vector generator
     vectors/      generated test vectors (committed, so nothing to regenerate)
+    vectors/nist/ NIST AESAVS known answer files, the one input not from my model
     rtl/          the core, rtl/axi/ the wrapper, rtl/uart/ uart + bridge
     tb/           one self checking testbench per module
     constraints/  basys3 pins + timing

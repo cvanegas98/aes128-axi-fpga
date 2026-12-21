@@ -167,6 +167,105 @@ module tb_aes_axi_lite;
         rvalid |-> (rd_out > 0))
         else begin $display("FAIL: RVALID with no read outstanding"); errors++; end
 
+    // ---- functional coverage ----
+    //
+    // Mutation testing answers "would the tb notice if the RTL were wrong".
+    // This answers the other question, "did the stimulus actually reach the
+    // situations the register map talks about": every register region
+    // written and read, each byte enable pattern the tests rely on, every
+    // CTRL encoding (and CTRL writes landing while busy), all three AW/W
+    // orderings, both response channels held off by the master, and the
+    // irq in both states. The end of the run prints each group and fails if
+    // anything is below 100%, so a test that silently stops reaching a case
+    // shows up as a FAIL instead of a quieter green.
+
+    // AW/W ordering going into each write handshake. the wrapper only takes a
+    // write once both valids are up, so these record which one waited
+    bit aw_alone = 0, w_alone = 0;
+    always_ff @(posedge clk) begin
+        if (!aresetn || (awvalid && awready)) begin
+            aw_alone <= 1'b0;
+            w_alone  <= 1'b0;
+        end else begin
+            if (awvalid && !wvalid) aw_alone <= 1'b1;
+            if (wvalid && !awvalid) w_alone  <= 1'b1;
+        end
+    end
+
+    covergroup cg_write @(posedge clk iff (aresetn && awvalid && awready));
+        cp_addr: coverpoint awaddr[5:2] {
+            bins ctrl     = {0};
+            bins status   = {1};          // read only, must be swallowed
+            bins key[]    = {[2:5]};
+            bins din[]    = {[6:9]};
+            bins dout     = {[10:13]};    // read only, must be swallowed
+            bins unmapped = {[14:15]};
+        }
+        cp_strb: coverpoint wstrb {
+            bins full      = {4'b1111};
+            bins low_half  = {4'b0011};
+            bins high_half = {4'b1100};
+        }
+        cp_order: coverpoint {aw_alone, w_alone} {
+            bins same_cycle = {2'b00};
+            bins aw_first   = {2'b10};
+            bins w_first    = {2'b01};
+        }
+    endgroup
+
+    covergroup cg_ctrl @(posedge clk iff (aresetn && awvalid && awready && awaddr[5:2] == 0));
+        cp_bits: coverpoint wdata[2:0] {
+            bins clear    = {3'b000};
+            bins key_load = {3'b001};
+            bins start_only = {3'b010};
+            bins both     = {3'b011};     // KEY_LOAD has to win
+            bins irq_en   = {3'b100};
+        }
+        cp_busy: coverpoint dut.busy {
+            bins idle = {1'b0};
+            bins busy = {1'b1};           // must be ignored
+        }
+    endgroup
+
+    covergroup cg_read @(posedge clk iff (aresetn && arvalid && arready));
+        cp_addr: coverpoint araddr[5:2] {
+            bins ctrl     = {0};
+            bins status   = {1};
+            bins key[]    = {[2:5]};      // write only, must read 0
+            bins din[]    = {[6:9]};
+            bins dout[]   = {[10:13]};
+            bins unmapped = {[14:15]};
+        }
+    endgroup
+
+    covergroup cg_resp @(posedge clk iff aresetn);
+        cp_b_held: coverpoint (bvalid && !bready) { bins held = {1'b1}; }
+        cp_r_held: coverpoint (rvalid && !rready) { bins held = {1'b1}; }
+        cp_irq:    coverpoint irq { bins low = {1'b0}; bins high = {1'b1}; }
+    endgroup
+
+    cg_write cov_write = new();
+    cg_ctrl  cov_ctrl  = new();
+    cg_read  cov_read  = new();
+    cg_resp  cov_resp  = new();
+
+    task automatic check_coverage;
+        real c [4];
+        string name [4] = '{"writes", "ctrl", "reads", "responses"};
+        c[0] = cov_write.get_coverage();
+        c[1] = cov_ctrl.get_coverage();
+        c[2] = cov_read.get_coverage();
+        c[3] = cov_resp.get_coverage();
+        for (int i = 0; i < 4; i++) begin
+            if (c[i] < 100.0) begin
+                $display("FAIL: functional coverage, %s at %0.1f%%", name[i], c[i]);
+                errors++;
+            end else begin
+                $display("PASS: functional coverage, %s at 100%%", name[i]);
+            end
+        end
+    endtask
+
     // ---- BFM ----
 
     // Each channel gets its own thread so they can be driven out of step -
@@ -310,10 +409,15 @@ module tb_aes_axi_lite;
         end
     endtask
 
-    task automatic load_key(input logic [127:0] k);
-        write_key(k);
+    // KEY_LOAD on whatever KEY0-3 hold right now, without writing them
+    task automatic load_key_regs;
         axi_write(R_CTRL, 32'h1);        // KEY_LOAD
         poll_status(ST_KEY_READY);
+    endtask
+
+    task automatic load_key(input logic [127:0] k);
+        write_key(k);
+        load_key_regs();
     endtask
 
     task automatic encrypt(input logic [127:0] pt, input logic [127:0] exp_ct);
@@ -378,20 +482,52 @@ module tb_aes_axi_lite;
             errors++;
         end
 
-        // 2. plain register readback
-        axi_write(R_KEY0 + 6'h4, 32'hdeadbeef);
-        check_reg(R_KEY0 + 6'h4, 32'hdeadbeef, "KEY1 readback");
+        // 2. plain register readback, and the key registers are write only:
+        //    a key that was written has to read back as 0, every word
         axi_write(R_DIN0 + 6'h8, 32'h01234567);
         check_reg(R_DIN0 + 6'h8, 32'h01234567, "DIN2 readback");
+        write_key(128'h2b7e151628aed2a6abf7158809cf4f3c);
+        for (int i = 0; i < 4; i++)
+            check_reg(R_KEY0 + 6'(4*i), 32'h0, "KEY word read (write only)");
 
-        // 3. byte enables - only the two low bytes should move
-        axi_write(R_KEY0 + 6'h4, 32'hffffffff, 4'b0011);
-        check_reg(R_KEY0 + 6'h4, 32'hdeadffff, "KEY1 after partial write");
+        // 3. byte enables. the key can't be read back any more, so the proof
+        //    that only the strobed bytes moved is the ciphertext: build KEY1
+        //    out of two partial writes over a junk value, with ff filler in
+        //    the unstrobed lanes. a wrapper that ignored wstrb would end up
+        //    with ff bytes in the key, one that inverted it would keep the
+        //    junk, and either way the KAT after step 4 fails. no KEY_LOAD
+        //    yet - step 4 needs the core to still have no key.
+        axi_write(R_KEY0 + 6'h4, 32'hdeadbeef);
+        axi_write(R_KEY0 + 6'h4, 32'h28aeffff, 4'b1100);
+        axi_write(R_KEY0 + 6'h4, 32'hffffd2a6, 4'b0011);
 
         // 4. START before a key is loaded should be dropped on the floor
         axi_write(R_CTRL, 32'h2);
         repeat (4) @(posedge clk);
         check_reg(R_STATUS, 32'h0, "STATUS after START with no key");
+
+        // 4b. now expand the key step 3 assembled and run the FIPS-197 block
+        e0 = errors;
+        load_key_regs();
+        write_din(128'h3243f6a8885a308d313198a2e0370734);
+        axi_write(R_CTRL, 32'h2);
+        poll_status(ST_DONE);
+        read_dout(rb);
+        if (rb !== 128'h3925841d02dc09fbdc118597196a0b32) begin
+            $display("FAIL: key built from partial writes encrypts to %032x", rb);
+            errors++;
+        end
+        if (errors == e0)
+            $display("PASS: KEY regs write only, byte enables land in the key");
+
+        // 4c. reset before step 5. step 4b just ran a block, so DONE is high
+        //     and stays high until the next START (KEY_LOAD doesn't clear
+        //     it) - step 5 uses "DONE never came up" as its proof that START
+        //     was dropped, so it needs DONE low going in
+        aresetn <= 1'b0;
+        repeat (3) @(posedge clk);
+        aresetn <= 1'b1;
+        repeat (2) @(posedge clk);
 
         // 5. writing both KEY_LOAD and START at once - key_load has to win.
         //    take two on this test. take one waited and looked at the settled
@@ -451,10 +587,12 @@ module tb_aes_axi_lite;
             $display("FAIL: DOUT changed after a write to it: %032x", rb);
             errors++;
         end
-        check_reg(R_KEY0,        32'h2b7e1516, "KEY0 after RO writes");
-        check_reg(R_KEY0 + 6'h4, 32'h28aed2a6, "KEY1 after RO writes");
-        check_reg(R_KEY0 + 6'h8, 32'habf71588, "KEY2 after RO writes");
-        check_reg(R_KEY0 + 6'hc, 32'h09cf4f3c, "KEY3 after RO writes");
+        // the key can't be read back, so re-expand whatever is sitting in
+        // KEY0-3 and rerun the KAT - if a swallowed write had landed in the
+        // key the ciphertext changes
+        load_key_regs();
+        encrypt(vpt, vct);
+        axi_write(6'h38, 32'hffffffff);          // unmapped, swallowed too
         check_reg(6'h38, 32'h0, "unmapped 0x38");
         check_reg(6'h3c, 32'h0, "unmapped 0x3c");
 
@@ -631,8 +769,13 @@ module tb_aes_axi_lite;
         aresetn <= 1'b1;
         repeat (2) @(posedge clk);
         bready <= 1'b0;
-        check_reg(R_KEY0,   32'h0, "KEY0 after reset");
         check_reg(R_STATUS, 32'h0, "STATUS after reset");
+        // KEY0 had cafef00d written just before the reset. it reads 0 no
+        // matter what now, so show the reset cleared it by expanding the
+        // registers as they stand and checking against an all zero key
+        // vector (the first lines of random_1000.txt use key 0)
+        load_key_regs();
+        encrypt(reuse_pt[0], reuse_ct[0]);
         if (errors == e0)
             $display("PASS: reset drops a pending response and clears the regs");
 
@@ -715,6 +858,8 @@ module tb_aes_axi_lite;
         rand_delays = 0;
         if (errors == e0)
             $display("PASS: %0d vectors with randomized skew/stalls", nline);
+
+        check_coverage();
 
         if (errors == 0)
             $display("PASS: aes_axi_lite, %0d blocks through the bus", n);
