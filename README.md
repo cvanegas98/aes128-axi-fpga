@@ -1,5 +1,7 @@
 # aes128-axi-fpga
 
+[![sim](https://github.com/cvanegas98/aes128-axi-fpga/actions/workflows/sim.yml/badge.svg)](https://github.com/cvanegas98/aes128-axi-fpga/actions/workflows/sim.yml)
+
 AES-128 encrypt-only core in SystemVerilog with an AXI4-Lite wrapper and a
 UART command bridge, running on a Basys 3. Iterative, one round per clock:
 11 cycles per block at 100 MHz on the board, measured Fmax ~132 MHz.
@@ -198,6 +200,17 @@ bitstream and program, non-project mode (reports land in vivado/build):
     vivado -mode batch -source vivado/build_bitstream.tcl
     vivado -mode batch -source vivado/program.tcl
 
+every testbench also runs under verilator (free, no vivado needed), which is
+what CI runs on every push - the model check plus all 11 tbs:
+
+    ./sim/run_tbs.sh                  (or ./sim/run_tbs.sh tb_aes_core for one)
+
+it needs verilator 5.054 or newer. ubuntu's apt package (5.020) wakes the tb
+threads at a different point in the clock edge than xsim does, so the AXI
+BFM misses every handshake and hangs, and it has no covergroup support. CI
+pulls a current verilator from conda-forge instead. xsim is still the main
+simulator; this is the second opinion that runs on every push.
+
 and the fmax sweep, one period per run:
 
     vivado -mode batch -source vivado/fmax_sweep.tcl -tclargs 7.6
@@ -211,5 +224,6 @@ and the fmax sweep, one period per run:
     tb/           one self checking testbench per module
     constraints/  basys3 pins + timing
     vivado/       project/build/program/fmax scripts
+    sim/          verilator script CI runs (run_tbs.sh)
     host/         serial demo script
     docs/         register map + timing writeup + running log

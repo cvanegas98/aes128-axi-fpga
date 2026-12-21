@@ -1,0 +1,40 @@
+name: sim
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pycryptodome
+      # regenerate every vector file and make sure nothing changed - checks the
+      # model against pycryptodome, FIPS-197 and all 284 NIST AESAVS vectors,
+      # and that the committed vectors are the ones the model makes
+      - run: python model/gen_vectors.py
+      - run: git diff --exit-code vectors/
+
+  testbenches:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # ubuntu's apt verilator is 5.020, which hangs the axi tb. conda-forge
+      # has a current one
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: sim
+          create-args: verilator=5.054
+          cache-environment: true
+      - name: run every testbench
+        shell: bash -el {0}
+        run: ./sim/run_tbs.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-logs
+          path: sim/build/*.log
