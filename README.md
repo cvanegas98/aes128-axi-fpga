@@ -4,7 +4,7 @@
 
 AES-128 encrypt-only core in SystemVerilog with an AXI4-Lite wrapper and a
 UART command bridge, running on a Basys 3. Iterative, one round per clock:
-11 cycles per block in the core at 100 MHz on the board, meets timing up to at least 172 MHz.
+11 cycles per block in the core at 100 MHz on the board, measured Fmax 185 MHz.
 Everything is verified against a python model that is itself checked against
 FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 
@@ -14,7 +14,7 @@ FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 |---|---|
 | what | AES-128 encrypt core + AXI4-Lite slave + UART-to-AXI bridge, on a Basys 3 (Artix-7 xc7a35t) |
 | architecture | iterative, one round per clock, round keys expanded once and held in registers |
-| core throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 2.0 Gb/s at 172.4 MHz, the fastest clock it has met timing at |
+| core throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 2.15 Gb/s at the measured 185.2 MHz Fmax |
 | over the AXI bus | 39 cycles per block with a simple one-transaction-at-a-time master: 0.33 Gb/s at 100 MHz |
 | latency | 10 cycles start to done |
 | area | 1863 LUT (9.0% of the part), 2602 FF (6.3%), 1.5 BRAM, 0 DSP |
@@ -149,7 +149,7 @@ gui-built bitstream.
 Post route on the xc7a35t-1: 1863 LUT (9.0% of the part), 2602 FF (6.3%), 1.5
 BRAM (the four key expansion sboxes), zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
 expansion ~11 cycles once per key. That is 128 bits every 110 ns, 1.16 Gb/s
-of core throughput at 100 MHz (2.0 Gb/s at 172.4 MHz).
+of core throughput at 100 MHz (2.15 Gb/s at 185.2 MHz).
 
 That is the core by itself. Over the bus every block also needs 4 DIN
 writes, the START write, STATUS polls and 4 DOUT reads. tb_aes_axi_lite
@@ -169,14 +169,13 @@ reruns the whole flow:
 | | fastest clock met | slowest path |
 |---|---|---|
 | before | 131.6 MHz | round counter -> round key mux -> sbox -> xor |
-| after  | 172.4 MHz | reset going out to every flop |
+| after  | 185.2 MHz | sbox -> xor in key_expand, with the encrypt round right behind it |
 
 The fix was noticing that the round key coming out of that mux is always the
 one computed on the cycle before, so key_expand keeps it in a register and the
-mux is gone. Same 10 cycles, 131 more flops, 502 fewer LUTs, and Vivado could
-move the sboxes behind that register into block RAM. 172.4 MHz isn't the
-ceiling, the sweep hasn't failed yet. docs/timing.md has the whole table and
-what the numbers taught me about trusting failing runs over passing ones.
+mux is gone. Same 10 cycles, 41% faster. It fails at 5.0 ns (200 MHz), so the
+limit is about 185-190 MHz. docs/timing.md has the whole table and what the
+numbers taught me about trusting failing runs over passing ones.
 
 ## trying it yourself, all in the gui
 
