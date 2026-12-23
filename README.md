@@ -245,9 +245,14 @@ bitstream and program, non-project mode (reports land in vivado/build):
     vivado -mode batch -source vivado/program.tcl
 
 every testbench also runs under verilator (free, no vivado needed), which is
-what CI runs on every push - the model check plus all 11 tbs:
+what CI runs on every push - the model check, a lint check of the rtl and all
+11 tbs:
 
+    ./sim/lint.sh                     (every warning on, any warning fails)
     ./sim/run_tbs.sh                  (or ./sim/run_tbs.sh tb_aes_core for one)
+
+the few lint warnings that are fine (like awprot, which the spec wants and
+nothing here uses) are listed in sim/lint.vlt with the reason.
 
 it needs verilator 5.054 or newer. ubuntu's apt package (5.020) wakes the tb
 threads at a different point in the clock edge than xsim does, so the AXI
@@ -268,7 +273,7 @@ and the fmax sweep, one period per run:
     tb/           one self checking testbench per module
     constraints/  basys3 pins + timing
     vivado/       project/build/program/fmax scripts
-    sim/          verilator script CI runs (run_tbs.sh)
+    sim/          verilator scripts CI runs (run_tbs.sh, lint.sh)
     host/         serial demo script
     docs/         register map, timing writeup, running log, vivado reports
     scripts/      draws docs/waveform.png from a simulation

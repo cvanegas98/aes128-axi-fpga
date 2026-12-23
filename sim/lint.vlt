@@ -1,0 +1,17 @@
+`verilator_config
+
+// lint warnings I looked at and left on purpose
+
+// AXI4-Lite says the ports have to be there. nothing in here cares about them
+lint_off -rule UNUSEDSIGNAL -file "*/aes_axi_lite.sv" -match "*s_axi_awprot*"
+lint_off -rule UNUSEDSIGNAL -file "*/aes_axi_lite.sv" -match "*s_axi_arprot*"
+
+// registers are whole words, so the bottom two address bits do nothing
+lint_off -rule UNUSEDSIGNAL -file "*/aes_axi_lite.sv" -match "*s_axi_awaddr*"
+lint_off -rule UNUSEDSIGNAL -file "*/aes_axi_lite.sv" -match "*s_axi_araddr*"
+
+// only 3 status bits exist, the leds show those
+lint_off -rule UNUSEDSIGNAL -file "*/aes_uart_top.sv" -match "*status_o*"
+
+// irq isn't connected on the board, the bridge polls STATUS
+lint_off -rule PINCONNECTEMPTY -file "*/aes_uart_top.sv" -match "*irq*"

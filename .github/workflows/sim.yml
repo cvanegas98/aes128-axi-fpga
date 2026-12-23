@@ -30,6 +30,9 @@ jobs:
           environment-name: sim
           create-args: verilator=5.054
           cache-environment: true
+      - name: lint, any warning fails
+        shell: bash -el {0}
+        run: ./sim/lint.sh
       - name: run every testbench
         shell: bash -el {0}
         run: ./sim/run_tbs.sh
