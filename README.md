@@ -33,11 +33,7 @@ log of how it got built, including the wrong turns.
 
 ## what it is
 
-    RsRx -> uart_rx ---> uart_axi_bridge ----------> aes_axi_lite -> aes_core
-    RsTx <- uart_tx <--/  (K/E/S/Z protocol, AXI4-Lite  (14 regs,      (fsm +
-                           axi master)                  irq)           key_expand
-                                                                       + sbox +
-                                                                       round fn)
+![block diagram](docs/block_diagram.svg)
 
 aes_core is the cipher: a 3 state FSM (idle/expand/round) around one copy of
 subbytes/shiftrows/mixcolumns reused every cycle, with addroundkey inlined
@@ -185,6 +181,26 @@ mux is gone. Same 10 cycles, 41% faster. It fails at 5.0 ns (200 MHz), so the
 limit is about 185-190 MHz. docs/timing.md has the whole table and what the
 numbers taught me about trusting failing runs over passing ones.
 
+The vivado reports for this build are in docs/reports (I only took my laptop's
+name and folder path out of them):
+
+- [timing.rpt](docs/reports/timing.rpt): every constraint met at 100 MHz
+- [fmax_185MHz.rpt](docs/reports/fmax_185MHz.rpt): the slowest paths of the
+  5.4 ns run, all met
+- [utilization.rpt](docs/reports/utilization.rpt): LUTs, FFs and BRAM
+- [drc.rpt](docs/reports/drc.rpt): vivado's design rule check, 0 violations
+
+## what it looks like running
+
+![one block over the bus, round by round, and a wipe in the middle](docs/waveform.png)
+
+This is tb_aes_axi_lite running the FIPS-197 example, so the states and round
+keys can be checked against the tables in the standard. The top part is where the
+39 clocks per block go: mostly bus traffic, and the software only finds out it's
+done on its next STATUS read. The bottom part starts the same block again and
+writes KEY_WIPE while it's running. scripts/plot_wave.py draws it from the
+simulation's vcd file.
+
 ## trying it yourself, all in the gui
 
 1. Tools > Run Tcl Script on vivado/create_project.tcl. only needed once,
@@ -254,4 +270,5 @@ and the fmax sweep, one period per run:
     vivado/       project/build/program/fmax scripts
     sim/          verilator script CI runs (run_tbs.sh)
     host/         serial demo script
-    docs/         register map + timing writeup + running log
+    docs/         register map, timing writeup, running log, vivado reports
+    scripts/      draws docs/waveform.png from a simulation
