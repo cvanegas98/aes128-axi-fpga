@@ -515,3 +515,9 @@ Phase 4 - timing + writeup
     every test after it. back to 0 now.
   - 102 CTR blocks in sim, the first ones are NIST's and the RFC's own examples.
     25 of 26 planted bugs caught and the last one can't change anything.
+  - on the real thing: xsim 11/11, 2305 LUT / 2871 FF / 1.5 BRAM, WNS +2.115 at
+    100 MHz, 5.4 ns still met (+0.053). board passes the CTR messages both ways.
+  - tb_uart_axi_bridge looked like it was hanging in xsim, 9 minutes and nothing.
+    it was only slow, and it got slower the longer it ran. splitting one assertion
+    that used "and" into two (and cutting the CTR test shorter) took it to about 4
+    seconds. before CTR mode it was already at 1:45 and I never noticed.
