@@ -47,7 +47,7 @@ module tb_uart_axi_bridge;
     logic       tx_busy;
 
     // axi wires between the bridge and the wrapper
-    logic [5:0]  awaddr, araddr;
+    logic [6:0]  awaddr, araddr;
     logic [2:0]  awprot, arprot;
     logic        awvalid, awready, arvalid, arready;
     logic [31:0] wdata, rdata;
@@ -205,9 +205,15 @@ module tb_uart_axi_bridge;
         wvalid |-> (wstrb == 4'hf))
         else begin $display("FAIL: bridge drove a partial wstrb"); errors++; end
 
-    a_addr_aligned: assert property (@(posedge clk) disable iff (rst)
-        (awvalid |-> awaddr[1:0] == 2'b00) and (arvalid |-> araddr[1:0] == 2'b00))
-        else begin $display("FAIL: bridge drove an unaligned address"); errors++; end
+    // two separate ones on purpose. xsim gets slower and slower the longer this
+    // tb runs, and joining these with "and" is the one thing no other tb does
+    a_awaddr_aligned: assert property (@(posedge clk) disable iff (rst)
+        awvalid |-> (awaddr[1:0] == 2'b00))
+        else begin $display("FAIL: bridge drove an unaligned write address"); errors++; end
+
+    a_araddr_aligned: assert property (@(posedge clk) disable iff (rst)
+        arvalid |-> (araddr[1:0] == 2'b00))
+        else begin $display("FAIL: bridge drove an unaligned read address"); errors++; end
 
 
     // ---- stall injector ----
@@ -378,6 +384,28 @@ module tb_uart_axi_bridge;
         n++;
     endtask
 
+    task automatic do_nonce(input logic [127:0] c);
+        send_byte(8'h4e);       // 'N'
+        send_block(c);
+        repeat (100) @(posedge clk);    // silent too, 4 writes
+    endtask
+
+    task automatic do_ctr(input logic [127:0] din, input logic [127:0] exp,
+                          input string what);
+        int           base;
+        logic [127:0] got;
+        base = sent_n;
+        send_byte(8'h43);       // 'C'
+        send_block(din);
+        wait_until(base + 16);
+        collect(base, got);
+        if (got !== exp) begin
+            $display("FAIL: %s din=%032x -> %032x, expected %032x", what, din, got, exp);
+            errors++;
+        end
+        n++;
+    endtask
+
     task automatic do_status(output logic [7:0] s);
         int base;
         base = sent_n;
@@ -399,14 +427,15 @@ module tb_uart_axi_bridge;
 
     // ---- tests ----
 
-    logic [127:0] vk, vpt, vct, ct;
+    logic [127:0] vk, vctr, vpt, vct, ct;
     logic [7:0]   s;
-    int           fd, nline, e0, base, found;
+    int           fd, nline, e0, base, found, first;
 
     // does this 128 bit value contain a byte that is also a command byte
     function automatic bit has_cmd_byte(input logic [127:0] v);
         for (int i = 0; i < 16; i++)
-            if (v[8*i +: 8] == 8'h4b || v[8*i +: 8] == 8'h45 || v[8*i +: 8] == 8'h53)
+            if (v[8*i +: 8] == 8'h4b || v[8*i +: 8] == 8'h45 || v[8*i +: 8] == 8'h53 ||
+                v[8*i +: 8] == 8'h4e || v[8*i +: 8] == 8'h43 || v[8*i +: 8] == 8'h5a)
                 return 1'b1;
         return 1'b0;
     endfunction
@@ -495,7 +524,7 @@ module tb_uart_axi_bridge;
             $display("PASS: key loaded once, %0d blocks streamed", 4);
 
         // 6. junk in front of a command. the bridge should drop anything
-        //    that is not K/E/S and still take the next real command - if it
+        //    that is not a command and still take the next real command - if it
         //    did not, one noise byte on the line would wedge the board until
         //    a reset.
         e0 = errors;
@@ -515,11 +544,11 @@ module tb_uart_axi_bridge;
 
         // 7. a payload byte that happens to equal a command byte has to be
         //    taken as data. 'K' is 0x4b, 'E' is 0x45 and 'S' is 0x53, and
-        //    those turn up inside real keys and plaintexts constantly - if
+        //    those (and the other three) turn up inside real keys and plaintexts constantly - if
         //    the arg collector ever peeked at the value the board would fail
         //    on about one block in twenty and look random doing it.
         //    Expected ciphertexts come from the vector file, not from me, so
-        //    scan for lines that contain one of the three bytes anywhere.
+        //    scan for lines that contain one of the six bytes anywhere.
         e0 = errors;
         fd    = open_vec("random_1000.txt");
         nline = 0;
@@ -534,10 +563,10 @@ module tb_uart_axi_bridge;
         end
         $fclose(fd);
         if (found == 0) begin
-            $display("FAIL: no vector in the first %0d lines contained a K/E/S byte", nline);
+            $display("FAIL: no vector in the first %0d lines contained a command byte", nline);
             errors++;
         end else if (errors == e0) begin
-            $display("PASS: %0d vectors containing K/E/S bytes treated as data", found);
+            $display("PASS: %0d vectors containing command bytes treated as data", found);
         end
 
         // 8. overrun. send a command and then keep talking while the bridge
@@ -759,7 +788,61 @@ module tb_uart_axi_bridge;
         if (errors == e0)
             $display("PASS: 'Z' wipes the key, 'E' is refused until the next 'K'");
 
-        // 15. nothing should ever have complained about a response
+        // 15. CTR mode. 'N' once and then a 'C' for every block, so the counter
+        //     has to be moving inside the chip. the first 11 blocks of ctr.txt
+        //     are NIST's, the RFC's and the one where the counter wraps, the
+        //     random ones are tb_aes_axi_lite's job. then again with the bus stalled
+        e0 = errors;
+        for (int slow = 0; slow < 2; slow++) begin
+            stall_max = slow ? 4 : 0;
+            fd    = open_vec("ctr.txt");
+            nline = 0;
+            while (nline < 11 && $fscanf(fd, "%d %h %h %h %h", first, vk, vctr, vpt, vct) == 5) begin
+                nline++;
+                if (first == 1) begin
+                    do_key(vk);
+                    base = sent_n;
+                    do_nonce(vctr);
+                    if (sent_n != base) begin
+                        $display("FAIL: 'N' answered with %0d bytes, it's supposed to be silent", sent_n - base);
+                        errors++;
+                    end
+                end
+                do_ctr(vpt, vct, "'C'");
+            end
+            $fclose(fd);
+        end
+        stall_max = 0;
+        // an 'E' in the middle doesn't use up a count, then decrypt
+        do_key(K0);
+        do_nonce(KSEQ);
+        do_encrypt(K0, CT_A, "'E' in the middle of a CTR message");
+        do_ctr(CT_B, 128'h0, "'C' decrypting");      // CT_B is KSEQ encrypted with K0
+        if (errors == e0)
+            $display("PASS: CTR messages through 'N' and 'C', bus stalled or not");
+
+        // 16. a 'C' with no key is dropped like 'E' is, and it doesn't use up a
+        //     count either
+        e0 = errors;
+        rst = 1'b1;
+        repeat (4) @(posedge clk);
+        rst <= 1'b0;
+        repeat (4) @(posedge clk);
+        sent_n = 0;
+        do_nonce(KSEQ);
+        send_byte(8'h43);       // 'C'
+        send_block(CT_B);
+        repeat (400) @(posedge clk);
+        if (sent_n != 0 || cmd_err !== 1'b1) begin
+            $display("FAIL: 'C' with no key sent %0d bytes, cmd_err = %b", sent_n, cmd_err);
+            errors++;
+        end
+        do_key(K0);
+        do_ctr(CT_B, 128'h0, "after a dropped 'C'");
+        if (errors == e0)
+            $display("PASS: 'C' with no key is dropped and flagged, the counter stays put");
+
+        // 17. nothing should ever have complained about a response
         if (resp_err !== 1'b0) begin
             $display("FAIL: resp_err latched, the slave answered something other than OKAY");
             errors++;

@@ -2,10 +2,12 @@
 """Drives the board over serial and checks what comes back.
 
 I wrote this to run the bring-up ladder without typing hex into a terminal.
-It speaks the same four commands the bridge does:
+It speaks the same six commands the bridge does:
 
     K + 16 bytes    load a key (no reply)
     E + 16 bytes    encrypt, 16 bytes come back
+    N + 16 bytes    load the CTR counter (no reply)
+    C + 16 bytes    one block in CTR mode, 16 bytes come back
     S               one status byte comes back
     Z               wipe the key (no reply)
 
@@ -14,6 +16,9 @@ Bytes go out most significant first, same as everywhere else in this project.
     python host/board_kat.py COM4              the ladder, A through E
     python host/board_kat.py COM4 --vectors 50 then 50 lines of random_1000
     python host/board_kat.py COM4 --nist       then all 284 NIST AESAVS vectors
+
+After the ladder it does CTR mode: every message in vectors/ctr.txt both ways,
+then a message of its own with a random key and nonce.
 
 Every run ends with the key wipe: load a key, wipe it, and the board has to say
 it has no key and refuse to encrypt until it gets a new one.
@@ -97,6 +102,23 @@ def encrypt(port, pt_hex):
     return read_exact(port, 16).hex()
 
 
+def load_counter(port, ctr):
+    port.write(b"N" + ctr)
+    status(port)        # N is silent, this just waits for it to be done
+
+
+def ctr_message(port, ctr, data):
+    """Encrypts or decrypts, in CTR mode it's the same thing. The board counts by
+    itself, so the counter only goes over once. A short last block gets padded
+    going in and the extra bytes are thrown away coming back."""
+    load_counter(port, ctr)
+    out = b""
+    for i in range(0, len(data), 16):
+        port.write(b"C" + data[i:i + 16].ljust(16, b"\0"))
+        out += read_exact(port, 16)
+    return out[:len(data)]
+
+
 def decode_status(st):
     bits = []
     if st & 0x01:
@@ -154,6 +176,47 @@ def run_vectors(port, path, limit):
     return fails
 
 
+def run_ctr(port, path):
+    # put the messages back together, a line that starts with 1 is a new one
+    msgs = []
+    with open(path) as f:
+        for line in f:
+            new, key, ctr, data, out = line.split()
+            if new == "1":
+                msgs.append([key, bytes.fromhex(ctr), b"", b""])
+            msgs[-1][2] += bytes.fromhex(data)
+            msgs[-1][3] += bytes.fromhex(out)
+
+    fails = 0
+    for key, ctr, data, want in msgs:
+        load_key(port, key)
+        if ctr_message(port, ctr, data) != want or ctr_message(port, ctr, want) != data:
+            fails += 1
+            print("FAIL CTR message, key %s counter %s" % (key, ctr.hex()))
+    print("CTR: %d messages (%d blocks) encrypted and decrypted, %d failures"
+          % (len(msgs), sum(len(m[2]) for m in msgs) // 16, fails))
+    if fails:
+        return fails
+
+    # why CTR at all: the first 4 blocks of this are the same 16 bytes. ECB gives
+    # the same answer 4 times, so anyone can see the pattern
+    text = b"attack at dawn! " * 4 + b"or maybe noon"
+    load_key(port, os.urandom(16).hex())
+    ecb = [encrypt(port, text[i:i + 16].hex()) for i in range(0, 64, 16)]
+    # the nonce can never be used twice with the same key, that's why it's random
+    ctr = os.urandom(12) + bytes(4)
+    secret = ctr_message(port, ctr, text)
+    blocks = [secret[i:i + 16].hex() for i in range(0, 64, 16)]
+    back = ctr_message(port, ctr, secret)
+    print("4 equal blocks: %d different output in ECB, %d in CTR"
+          % (len(set(ecb)), len(set(blocks))))
+    print("decrypted: %r" % back.decode("ascii", "replace"))
+    ok = len(set(ecb)) == 1 and len(set(blocks)) == 4 and back == text
+    if not ok:
+        print("CTR message FAIL")
+    return 0 if ok else 1
+
+
 def run_wipe(port):
     """The serial port can't see inside the chip, the testbenches check that the
     registers really are zero. This checks that the board acts like it."""
@@ -198,6 +261,7 @@ def main():
     if vec is None:
         vec = os.path.join(here, "..", "vectors", "random_1000.txt")
     nist = os.path.join(here, "..", "vectors", "aesavs_kat.txt")
+    ctr = os.path.join(here, "..", "vectors", "ctr.txt")
 
     # 2 seconds is forever for this board - a block is 11 clocks and 16 bytes
     # of reply is 1.4 ms. if nothing has come back in 2 s it is not coming.
@@ -207,6 +271,8 @@ def main():
         print("STATUS 0x%02x  (%s)" % (st, decode_status(st)))
 
         fails = run_ladder(port)
+        if fails == 0:
+            fails += run_ctr(port, ctr)
         if fails == 0 and args.nist:
             print("NIST AESAVS (GFSbox, KeySbox, VarKey, VarTxt):")
             fails += run_vectors(port, nist, 10**9)

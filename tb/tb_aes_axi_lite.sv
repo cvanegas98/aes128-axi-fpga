@@ -44,11 +44,12 @@ module tb_aes_axi_lite;
     localparam int N_SOAK   = 25;
 
     // register offsets, same as docs/register_map.md
-    localparam logic [5:0] R_CTRL   = 6'h00;
-    localparam logic [5:0] R_STATUS = 6'h04;
-    localparam logic [5:0] R_KEY0   = 6'h08;
-    localparam logic [5:0] R_DIN0   = 6'h18;
-    localparam logic [5:0] R_DOUT0  = 6'h28;
+    localparam logic [6:0] R_CTRL   = 7'h00;
+    localparam logic [6:0] R_STATUS = 7'h04;
+    localparam logic [6:0] R_KEY0   = 7'h08;
+    localparam logic [6:0] R_DIN0   = 7'h18;
+    localparam logic [6:0] R_DOUT0  = 7'h28;
+    localparam logic [6:0] R_CTR0   = 7'h40;
 
     localparam int ST_KEY_READY = 0;
     localparam int ST_BUSY      = 1;
@@ -57,7 +58,7 @@ module tb_aes_axi_lite;
     logic        clk = 0;
     logic        aresetn;
 
-    logic [5:0]  awaddr;
+    logic [6:0]  awaddr;
     logic [2:0]  awprot, arprot;
     logic        awvalid, awready;
     logic [31:0] wdata;
@@ -65,7 +66,7 @@ module tb_aes_axi_lite;
     logic        wvalid, wready;
     logic [1:0]  bresp;
     logic        bvalid, bready;
-    logic [5:0]  araddr;
+    logic [6:0]  araddr;
     logic        arvalid, arready;
     logic [31:0] rdata;
     logic [1:0]  rresp;
@@ -193,13 +194,14 @@ module tb_aes_axi_lite;
     end
 
     covergroup cg_write @(posedge clk iff (aresetn && awvalid && awready));
-        cp_addr: coverpoint awaddr[5:2] {
+        cp_addr: coverpoint awaddr[6:2] {
             bins ctrl     = {0};
             bins status   = {1};          // read only, must be swallowed
             bins key[]    = {[2:5]};
             bins din[]    = {[6:9]};
             bins dout     = {[10:13]};    // read only, must be swallowed
-            bins unmapped = {[14:15]};
+            bins ctr[]    = {[16:19]};
+            bins unmapped = {[14:15], [20:31]};
         }
         cp_strb: coverpoint wstrb {
             bins full      = {4'b1111};
@@ -213,15 +215,22 @@ module tb_aes_axi_lite;
         }
     endgroup
 
-    covergroup cg_ctrl @(posedge clk iff (aresetn && awvalid && awready && awaddr[5:2] == 0));
-        cp_bits: coverpoint wdata[3:0] {
-            bins clear    = {4'b0000};
-            bins key_load = {4'b0001};
-            bins start_only = {4'b0010};
-            bins both     = {4'b0011};     // KEY_LOAD has to win
-            bins irq_en   = {4'b0100};
-            bins wipe     = {4'b1000};
-            bins wipe_all = {4'b1011};     // KEY_WIPE has to win
+    covergroup cg_ctrl @(posedge clk iff (aresetn && awvalid && awready && awaddr[6:2] == 0));
+        cp_bits: coverpoint wdata[4:0] {
+            bins clear    = {5'b00000};
+            bins key_load = {5'b00001};
+            bins start_only = {5'b00010};
+            bins both     = {5'b00011};     // KEY_LOAD has to win
+            bins irq_en   = {5'b00100};
+            bins wipe     = {5'b01000};
+            bins wipe_all = {5'b01011};     // KEY_WIPE has to win
+            bins ctr_start = {5'b10010};
+            bins ctr_only = {5'b10000};     // CTR without START does nothing
+            bins ctr_both = {5'b10011};     // KEY_LOAD wins, no block runs
+        }
+        cp_ctr: coverpoint {wdata[4] & wdata[1] & wstrb[0], dut.busy} {
+            bins idle = {2'b10};
+            bins busy = {2'b11};          // ignored, the counter can't move
         }
         cp_wipe: coverpoint {wdata[3] & wstrb[0], dut.busy} {
             bins idle = {2'b10};
@@ -238,13 +247,14 @@ module tb_aes_axi_lite;
     endgroup
 
     covergroup cg_read @(posedge clk iff (aresetn && arvalid && arready));
-        cp_addr: coverpoint araddr[5:2] {
+        cp_addr: coverpoint araddr[6:2] {
             bins ctrl     = {0};
             bins status   = {1};
             bins key[]    = {[2:5]};      // write only, must read 0
             bins din[]    = {[6:9]};
             bins dout[]   = {[10:13]};
-            bins unmapped = {[14:15]};
+            bins ctr[]    = {[16:19]};
+            bins unmapped = {[14:15], [20:31]};
         }
     endgroup
 
@@ -296,7 +306,7 @@ module tb_aes_axi_lite;
         end
     endtask
 
-    task automatic axi_write(input logic [5:0] addr,
+    task automatic axi_write(input logic [6:0] addr,
                              input logic [31:0] data,
                              input logic [3:0]  strb = 4'hf);
         pick_delays();
@@ -345,7 +355,7 @@ module tb_aes_axi_lite;
         join
     endtask
 
-    task automatic axi_read(input logic [5:0] addr, output logic [31:0] data);
+    task automatic axi_read(input logic [6:0] addr, output logic [31:0] data);
         pick_delays();
         fork
             begin : ar_ch
@@ -380,7 +390,7 @@ module tb_aes_axi_lite;
         join
     endtask
 
-    task automatic check_reg(input logic [5:0] addr,
+    task automatic check_reg(input logic [6:0] addr,
                              input logic [31:0] exp,
                              input string what);
         logic [31:0] got;
@@ -395,18 +405,18 @@ module tb_aes_axi_lite;
 
     task automatic write_key(input logic [127:0] k);
         for (int i = 0; i < 4; i++)
-            axi_write(R_KEY0 + 6'(4*i), k[127 - 32*i -: 32]);
+            axi_write(R_KEY0 + 7'(4*i), k[127 - 32*i -: 32]);
     endtask
 
     task automatic write_din(input logic [127:0] pt);
         for (int i = 0; i < 4; i++)
-            axi_write(R_DIN0 + 6'(4*i), pt[127 - 32*i -: 32]);
+            axi_write(R_DIN0 + 7'(4*i), pt[127 - 32*i -: 32]);
     endtask
 
     task automatic read_dout(output logic [127:0] ct);
         logic [31:0] w;
         for (int i = 0; i < 4; i++) begin
-            axi_read(R_DOUT0 + 6'(4*i), w);
+            axi_read(R_DOUT0 + 7'(4*i), w);
             ct[127 - 32*i -: 32] = w;
         end
     endtask
@@ -443,6 +453,33 @@ module tb_aes_axi_lite;
         n++;
     endtask
 
+    // ---- CTR mode ----
+
+    task automatic write_ctr(input logic [127:0] c);
+        for (int i = 0; i < 4; i++)
+            axi_write(R_CTR0 + 7'(4*i), c[127 - 32*i -: 32]);
+    endtask
+
+    task automatic check_ctr(input logic [127:0] exp, input string what);
+        for (int i = 0; i < 4; i++)
+            check_reg(R_CTR0 + 7'(4*i), exp[127 - 32*i -: 32], {"CTR ", what});
+    endtask
+
+    // one block in CTR mode with whatever is in the counter
+    task automatic ctr_block(input logic [127:0] din, input logic [127:0] exp,
+                             input string what);
+        logic [127:0] got;
+        write_din(din);
+        axi_write(R_CTRL, 32'h12);       // START and CTR
+        poll_status(ST_DONE);
+        read_dout(got);
+        if (got !== exp) begin
+            $display("FAIL: %s din=%032x -> %032x, expected %032x", what, din, got, exp);
+            errors++;
+        end
+        n++;
+    endtask
+
     // everything KEY_WIPE promises to clear. the key can't be read over the bus,
     // so this has to look at the flops themselves
     task automatic check_wiped(input string what);
@@ -450,13 +487,15 @@ module tb_aes_axi_lite;
         if ({dut.key_w[0], dut.key_w[1], dut.key_w[2], dut.key_w[3]} !== 128'h0 ||
             dut.u_aes_core.u_key_expand.round_keys !== 1408'h0 ||
             dut.u_aes_core.u_key_expand.prev !== 128'h0 ||
-            dut.u_aes_core.state_reg !== 128'h0) begin
+            dut.u_aes_core.state_reg !== 128'h0 ||
+            dut.xor_r !== 128'h0) begin
             $display("FAIL: %s left something behind", what);
             errors++;
         end
         check_reg(R_STATUS, 32'h0, {"STATUS after ", what});
         for (int i = 0; i < 4; i++)
-            check_reg(R_DIN0 + 6'(4*i), 32'h0, {"DIN after ", what});
+            check_reg(R_DIN0 + 7'(4*i), 32'h0, {"DIN after ", what});
+        check_ctr(128'h0, {"after ", what});
         read_dout(ct);
         if (ct !== 128'h0) begin
             $display("FAIL: DOUT after %s = %032x, expected 0", what, ct);
@@ -479,8 +518,9 @@ module tb_aes_axi_lite;
 
     logic [127:0] vk, vpt, vct, rb;
     logic [127:0] reuse_pt [0:2], reuse_ct [0:2];
+    logic [127:0] vctr, c_ctr [0:3], c_in [0:3], c_out [0:3];
     logic [31:0]  d;
-    int fd, nline, e0;
+    int fd, nline, e0, first;
     longint t0;
 
     // watchdog - a hang (dead handshake, done that never comes) used to just
@@ -526,6 +566,7 @@ module tb_aes_axi_lite;
         check_reg(R_STATUS, 32'h0, "STATUS at reset");
         check_reg(R_KEY0,   32'h0, "KEY0 at reset");
         check_reg(R_DIN0,   32'h0, "DIN0 at reset");
+        check_ctr(128'h0, "at reset");
         read_dout(rb);
         if (rb !== 128'h0) begin
             $display("FAIL: DOUT at reset = %032x, expected 0", rb);
@@ -534,11 +575,11 @@ module tb_aes_axi_lite;
 
         // 2. plain register readback, and the key registers are write only:
         //    a key that was written has to read back as 0, every word
-        axi_write(R_DIN0 + 6'h8, 32'h01234567);
-        check_reg(R_DIN0 + 6'h8, 32'h01234567, "DIN2 readback");
+        axi_write(R_DIN0 + 7'h8, 32'h01234567);
+        check_reg(R_DIN0 + 7'h8, 32'h01234567, "DIN2 readback");
         write_key(128'h2b7e151628aed2a6abf7158809cf4f3c);
         for (int i = 0; i < 4; i++)
-            check_reg(R_KEY0 + 6'(4*i), 32'h0, "KEY word read (write only)");
+            check_reg(R_KEY0 + 7'(4*i), 32'h0, "KEY word read (write only)");
 
         // 3. byte enables. the key can't be read back any more, so the proof
         //    that only the strobed bytes moved is the ciphertext: build KEY1
@@ -547,9 +588,9 @@ module tb_aes_axi_lite;
         //    with ff bytes in the key, one that inverted it would keep the
         //    junk, and either way the KAT after step 4 fails. no KEY_LOAD
         //    yet - step 4 needs the core to still have no key.
-        axi_write(R_KEY0 + 6'h4, 32'hdeadbeef);
-        axi_write(R_KEY0 + 6'h4, 32'h28aeffff, 4'b1100);
-        axi_write(R_KEY0 + 6'h4, 32'hffffd2a6, 4'b0011);
+        axi_write(R_KEY0 + 7'h4, 32'hdeadbeef);
+        axi_write(R_KEY0 + 7'h4, 32'h28aeffff, 4'b1100);
+        axi_write(R_KEY0 + 7'h4, 32'hffffd2a6, 4'b0011);
 
         // 4. START before a key is loaded should be dropped on the floor
         axi_write(R_CTRL, 32'h2);
@@ -656,9 +697,12 @@ module tb_aes_axi_lite;
         // key the ciphertext changes
         load_key_regs();
         encrypt(vpt, vct);
-        axi_write(6'h38, 32'hffffffff);          // unmapped, swallowed too
-        check_reg(6'h38, 32'h0, "unmapped 0x38");
-        check_reg(6'h3c, 32'h0, "unmapped 0x3c");
+        axi_write(7'h38, 32'hffffffff);          // unmapped, swallowed too
+        check_reg(7'h38, 32'h0, "unmapped 0x38");
+        check_reg(7'h3c, 32'h0, "unmapped 0x3c");
+        axi_write(7'h50, 32'hffffffff);
+        check_reg(7'h50, 32'h0, "unmapped 0x50");
+        check_ctr(128'h0, "after unmapped writes");
 
         // 8. irq follows DONE once it's enabled
         if (irq !== 1'b0) begin
@@ -891,19 +935,19 @@ module tb_aes_axi_lite;
         dly_aw = 5; dly_w = 0; dly_b = 0;            // data well before address
         axi_write(R_DIN0, 32'h3243f6a8);
         dly_aw = 0; dly_w = 5;                       // address well before data
-        axi_write(R_DIN0 + 6'h4, 32'h885a308d);
+        axi_write(R_DIN0 + 7'h4, 32'h885a308d);
         dly_w = 0; dly_b = 6;                        // slow to take the response
-        axi_write(R_DIN0 + 6'h8, 32'h313198a2);
+        axi_write(R_DIN0 + 7'h8, 32'h313198a2);
         dly_b = 0;
-        axi_write(R_DIN0 + 6'hc, 32'he0370734);
+        axi_write(R_DIN0 + 7'hc, 32'he0370734);
 
         dly_ar = 4; dly_r = 0;                       // late address on a read
         check_reg(R_DIN0, 32'h3243f6a8, "DIN0 after skewed writes");
         dly_ar = 0; dly_r = 6;                       // slow to take read data
-        check_reg(R_DIN0 + 6'h4, 32'h885a308d, "DIN1 after skewed writes");
+        check_reg(R_DIN0 + 7'h4, 32'h885a308d, "DIN1 after skewed writes");
         dly_r = 0;
-        check_reg(R_DIN0 + 6'h8, 32'h313198a2, "DIN2 after skewed writes");
-        check_reg(R_DIN0 + 6'hc, 32'he0370734, "DIN3 after skewed writes");
+        check_reg(R_DIN0 + 7'h8, 32'h313198a2, "DIN2 after skewed writes");
+        check_reg(R_DIN0 + 7'hc, 32'he0370734, "DIN3 after skewed writes");
 
         // and the block those skewed writes assembled still encrypts right
         axi_write(R_CTRL, 32'h2);
@@ -929,6 +973,8 @@ module tb_aes_axi_lite;
         end
         $fclose(fd);
         rand_delays = 0;
+        // or the last random ones stick around for the tests after this
+        dly_aw = 0; dly_w = 0; dly_b = 0; dly_ar = 0; dly_r = 0;
         if (errors == e0)
             $display("PASS: %0d vectors with randomized skew/stalls", nline);
 
@@ -946,7 +992,8 @@ module tb_aes_axi_lite;
         for (int i = 0; i < 24; i++) begin
             load_key(vk);
             encrypt(vpt, vct);                       // so DOUT holds something
-            axi_write(R_CTRL, i < 12 ? 32'h1 : 32'h2);
+            write_ctr({4{32'hc0c0c0c0}});
+            axi_write(R_CTRL, i < 12 ? 32'h1 : 32'h12);
             repeat (i % 12) @(posedge clk);
             axi_write(R_CTRL, i[0] ? 32'hb : 32'h8);
             repeat (20) @(posedge clk);              // anything still running would finish
@@ -961,6 +1008,125 @@ module tb_aes_axi_lite;
         encrypt(vpt, vct);
         if (errors == e0)
             $display("PASS: KEY_WIPE leaves nothing behind, idle or busy");
+
+        // 20. CTR mode, every message in ctr.txt. the first ones are NIST's and
+        //     the RFC's own examples and one of them wraps the counter. the
+        //     counter only gets written at the start of a message, so from the
+        //     second block on this only works if it counts by itself
+        e0    = errors;
+        nline = 0;
+        fd    = open_vec("ctr.txt");
+        while ($fscanf(fd, "%d %h %h %h %h", first, vk, vctr, vpt, vct) == 5) begin
+            if (nline < 4) begin         // the NIST example, for the tests below
+                c_ctr[nline] = vctr;
+                c_in[nline]  = vpt;
+                c_out[nline] = vct;
+            end
+            if (first == 1) begin
+                load_key(vk);
+                write_ctr(vctr);
+            end
+            ctr_block(vpt, vct, "CTR");
+            check_ctr({vctr[127:32], vctr[31:0] + 32'd1}, "after a block");
+            nline++;
+        end
+        $fclose(fd);
+        if (nline < 100) begin
+            $display("FAIL: only got %0d blocks out of ctr.txt", nline);
+            errors++;
+        end
+        if (errors == e0)
+            $display("PASS: %0d CTR blocks, counter moves on by itself", nline);
+
+        // 21. decrypt. same key, same counter, ciphertext in, plaintext out
+        e0 = errors;
+        load_key(128'h2b7e151628aed2a6abf7158809cf4f3c);
+        write_ctr(c_ctr[0]);
+        for (int i = 0; i < 4; i++)
+            ctr_block(c_out[i], c_in[i], "CTR decrypt");
+        if (errors == e0)
+            $display("PASS: CTR mode decrypts its own output");
+
+        // 22. everything that must not move the counter. a skipped count would
+        //     make the rest of the message come out as garbage on the other end
+        e0 = errors;
+        write_ctr(c_ctr[1]);
+        axi_write(R_CTRL, 32'h10);               // CTR without START
+        axi_write(R_CTRL, 32'h12, 4'b1110);      // byte 0 not enabled
+        repeat (16) @(posedge clk);
+        check_ctr(c_ctr[1], "after CTR without a START");
+        encrypt(128'h3243f6a8885a308d313198a2e0370734,
+                128'h3925841d02dc09fbdc118597196a0b32);   // a normal block
+        check_ctr(c_ctr[1], "after a normal block");
+        axi_write(R_CTRL, 32'h13);               // KEY_LOAD wins, so no block
+        poll_status(ST_KEY_READY);
+        repeat (16) @(posedge clk);
+        check_ctr(c_ctr[1], "after KEY_LOAD, START and CTR together");
+        write_din(c_in[1]);
+        axi_write(R_CTRL, 32'h12);
+        axi_write(R_CTRL, 32'h12);               // lands mid block - dropped
+        axi_read(R_STATUS, d);
+        if (d[ST_BUSY] !== 1'b1) begin
+            $display("FAIL: expected to be mid block (STATUS=%08x)", d);
+            errors++;
+        end
+        poll_status(ST_DONE);
+        repeat (16) @(posedge clk);
+        check_ctr(c_ctr[2], "after a START while busy");
+        read_dout(rb);
+        if (rb !== c_out[1]) begin
+            $display("FAIL: START while busy broke the CTR block: %032x", rb);
+            errors++;
+        end
+        if (errors == e0)
+            $display("PASS: only a CTR block that really runs moves the counter");
+
+        // 23. DIN and the counter can both be written for the next block while
+        //     this one is still running. and a normal START mid block, which is
+        //     dropped, can't turn the running block into a normal one
+        e0 = errors;
+        write_ctr(c_ctr[2]);
+        write_din(c_in[2]);
+        axi_write(R_CTRL, 32'h12);
+        axi_write(R_CTRL, 32'h2);
+        axi_write(R_DIN0, 32'hffffffff);
+        axi_write(R_CTR0, 32'hffffffff);
+        if (dut.busy !== 1'b1) begin             // no time left for a STATUS read
+            $display("FAIL: those writes missed the block");
+            errors++;
+        end
+        poll_status(ST_DONE);
+        read_dout(rb);
+        if (rb !== c_out[2]) begin
+            $display("FAIL: writing DIN and CTR mid block changed it: %032x", rb);
+            errors++;
+        end
+        // byte enables, build the counter back up out of halves
+        axi_write(R_CTR0, {c_ctr[3][127:112], 16'haaaa}, 4'b1100);
+        axi_write(R_CTR0, {16'haaaa, c_ctr[3][111:96]},  4'b0011);
+        ctr_block(c_in[3], c_out[3], "CTR after partial writes");
+        // and going back to normal doesn't xor anything in
+        encrypt(128'h3243f6a8885a308d313198a2e0370734,
+                128'h3925841d02dc09fbdc118597196a0b32);
+        if (errors == e0)
+            $display("PASS: a CTR block can't be changed once it's running");
+
+        // 24. a dropped START with no key, and a reset, for the counter this time
+        e0 = errors;
+        axi_write(R_CTRL, 32'h8);
+        write_ctr(c_ctr[0]);
+        axi_write(R_CTRL, 32'h12);
+        repeat (16) @(posedge clk);
+        check_ctr(c_ctr[0], "after START with no key");
+        load_key(128'h2b7e151628aed2a6abf7158809cf4f3c);
+        ctr_block(c_in[0], c_out[0], "CTR before a reset");
+        aresetn <= 1'b0;
+        repeat (3) @(posedge clk);
+        aresetn <= 1'b1;
+        repeat (2) @(posedge clk);
+        check_wiped("a reset");
+        if (errors == e0)
+            $display("PASS: no key means no count, and reset clears the counter");
 
         check_coverage();
 

@@ -500,3 +500,24 @@ Phase 4 - timing + writeup
   sim/lint.vlt with the reason. CI fails on any new one. the casts don't change
   the logic, yosys proved the old and new aes_axi_lite equivalent, so the board
   numbers still count.
+- 12/23: CTR mode. START with CTRL bit 4 encrypts a counter (new registers CTR0-3)
+  and xors it with DIN, and 'N' and 'C' do it over serial. decrypting is the same
+  thing again, so the encrypt only core can finally undo its own work. aes_core
+  didn't change.
+  - the counter is a 96 bit nonce + 32 bit count (RFC 3686). a 128 bit adder would
+    be a really long carry chain for no reason.
+  - DIN gets copied when the block starts. xoring with DIN itself when the block
+    finishes would save 128 flops, but then writing the next DIN early would mess
+    up the block that's still running, and that has always been allowed.
+  - needed 4 more registers and only 2 slots were left, so the map is 128 bytes now.
+    everything old is still at the same address.
+  - found one in the tb: the random bus delays from the soak test stuck around for
+    every test after it. back to 0 now.
+  - 102 CTR blocks in sim, the first ones are NIST's and the RFC's own examples.
+    25 of 26 planted bugs caught and the last one can't change anything.
+  - on the real thing: xsim 11/11, 2305 LUT / 2871 FF / 1.5 BRAM, WNS +2.115 at
+    100 MHz, 5.4 ns still met (+0.053). board passes the CTR messages both ways.
+  - tb_uart_axi_bridge looked like it was hanging in xsim, 9 minutes and nothing.
+    it was only slow, and it got slower the longer it ran. splitting one assertion
+    that used "and" into two (and cutting the CTR test shorter) took it to about 4
+    seconds. before CTR mode it was already at 1:45 and I never noticed.

@@ -3,15 +3,16 @@
 The AXI4-Lite slave wrapper around aes_core. Writing this down before the RTL
 so I'm not making it up as I go.
 
-32-bit data bus, byte addressed, 64 byte aperture (so addr[5:2] picks the
+32-bit data bus, byte addressed, 128 byte aperture (so addr[6:2] picks the
 register). Everything unused reads back 0. Writes to read only registers are
 accepted and ignored. A slave is allowed to answer SLVERR there - I chose
 OKAY-and-drop instead, since software is expected to poll STATUS and one
 response path is less to get wrong.
 
-Only addr[5:2] is decoded; anything above bit 5 is ignored because the
+Only addr[6:2] is decoded; anything above bit 6 is ignored because the
 interconnect has already picked the window. If the wrapper is instantiated
-with ADDR_WIDTH > 6 the map aliases every 64 bytes (0x40 is CTRL again).
+with ADDR_WIDTH > 7 the map aliases every 128 bytes (0x80 is CTRL again).
+(It was 64 bytes until CTR mode needed four more registers.)
 
 AWPROT/ARPROT are present because AXI4-Lite requires them, and are ignored -
 there's no privileged or secure distinction in this core.
@@ -24,14 +25,18 @@ there's no privileged or secure distinction in this core.
 | 0x0C   | KEY1    | wo     | key[95:64]             |
 | 0x10   | KEY2    | wo     | key[63:32]             |
 | 0x14   | KEY3    | wo     | key[31:0]              |
-| 0x18   | DIN0    | rw     | plaintext[127:96]      |
-| 0x1C   | DIN1    | rw     | plaintext[95:64]       |
-| 0x20   | DIN2    | rw     | plaintext[63:32]       |
-| 0x24   | DIN3    | rw     | plaintext[31:0]        |
-| 0x28   | DOUT0   | ro     | ciphertext[127:96]     |
-| 0x2C   | DOUT1   | ro     | ciphertext[95:64]      |
-| 0x30   | DOUT2   | ro     | ciphertext[63:32]      |
-| 0x34   | DOUT3   | ro     | ciphertext[31:0]       |
+| 0x18   | DIN0    | rw     | data in[127:96]        |
+| 0x1C   | DIN1    | rw     | data in[95:64]         |
+| 0x20   | DIN2    | rw     | data in[63:32]         |
+| 0x24   | DIN3    | rw     | data in[31:0]          |
+| 0x28   | DOUT0   | ro     | data out[127:96]       |
+| 0x2C   | DOUT1   | ro     | data out[95:64]        |
+| 0x30   | DOUT2   | ro     | data out[63:32]        |
+| 0x34   | DOUT3   | ro     | data out[31:0]         |
+| 0x40   | CTR0    | rw     | nonce[95:64]           |
+| 0x44   | CTR1    | rw     | nonce[63:32]           |
+| 0x48   | CTR2    | rw     | nonce[31:0]            |
+| 0x4C   | CTR3    | rw     | block count, goes up by itself |
 
 ## CTRL (0x00)
 
@@ -41,7 +46,8 @@ there's no privileged or secure distinction in this core.
 | 1    | START    | w1p    | encrypt DIN0-3 with the loaded key |
 | 2    | IRQ_EN   | rw     | let DONE drive the irq output |
 | 3    | KEY_WIPE | w1p    | zero the key and everything made from it |
-| 31:4 | -        | ro     | reads 0 |
+| 4    | CTR      | w1p    | set together with START: do this block in CTR mode |
+| 31:5 | -        | ro     | reads 0 |
 
 w1p means write 1 to pulse: the wrapper turns the write into a one cycle
 pulse on aes_core's key_load / start / wipe and the bit reads back 0. Writing 0 does
@@ -56,6 +62,39 @@ If both bits are set in the same write, KEY_LOAD wins and START is dropped
 (aes_core can't do both at once and key expansion is the one that has to
 happen first anyway).
 
+## CTR mode
+
+START alone encrypts DIN by itself (ECB). The problem with that is equal blocks
+give equal outputs, so patterns in the data show right through the encryption.
+
+START and CTR together (write 0x12) encrypts CTR0-3 instead, and DOUT is that xor
+DIN. Every block gets a different counter so equal blocks don't look equal anymore.
+Then the counter goes up by one, so software writes it once per message.
+
+- decrypting is the same operation. xor with the same thing twice and you're back
+  where you started, so put the ciphertext in DIN with the same starting counter.
+  that's how an encrypt only core gets to decrypt.
+- only CTR3 counts, CTR0-2 never change. that's a 96 bit nonce and a 32 bit
+  counter like RFC 3686 and GCM do it. past ffffffff it wraps to 0, so one nonce
+  is good for 2^32 blocks (64 GiB). SP 800-38A lets you pick how many bits count,
+  so other software (openssl's aes-128-ctr counts all 128) agrees with this until
+  that wrap.
+- never use the same nonce twice with the same key. two messages with the same
+  counter values get xored with the same bits, and xoring the two ciphertexts then
+  takes the encryption out completely. the core can't know what was used before, so
+  this one is on the software. after a reset or a wipe CTR reads 0, so always write
+  it before the first block.
+- it hides the data but doesn't protect it from changes. flip a bit of the
+  ciphertext and the same bit of the plaintext flips. that needs something like GCM
+  on top.
+- the CTR bit isn't stored, it goes with the START it's written with. a START that
+  gets ignored (busy, no key, KEY_LOAD in the same write) doesn't move the counter,
+  and neither does a normal block.
+- DIN and CTR0-3 are copied when the block starts, so writing the next ones while
+  it runs is fine.
+- a message that isn't a multiple of 16 bytes doesn't need padding. fill up the last
+  DIN with anything and throw those bytes of DOUT away.
+
 ## Wiping the key
 
 KEY_WIPE is the one bit that also works while BUSY, and it wins over KEY_LOAD and
@@ -66,11 +105,12 @@ answer. What it zeros:
 - all 11 round keys, and the extra copy of the last one in key_expand. any single
   round key is enough to work backwards to the real key, so they all have to go
 - the AES state in the core. right after round 0 it's plaintext ^ key
-- DIN and DOUT. they aren't the key, but this way a wiped core reads the same as
+- DIN, DOUT and CTR. they aren't the key, but this way a wiped core reads the same as
   one that just came out of reset
 
 It's done by the time the write response comes back. STATUS reads 0 after, so
-START is ignored until there's a new key. If it lands in the middle of a block,
+START is ignored until there's a new key, and the next message has to write CTR
+again. If it lands in the middle of a block,
 that block never finishes and DONE never comes, so don't sit there polling for it.
 
 A reset clears all of the same things. It didn't use to: KEY_READY went away but
@@ -85,7 +125,7 @@ measuring power while the key is in use.
 |------|-----------|--------|--------------|
 | 0    | KEY_READY | ro     | round keys are expanded and valid |
 | 1    | BUSY      | ro     | core is expanding or encrypting |
-| 2    | DONE      | ro     | ciphertext in DOUT0-3 is valid |
+| 2    | DONE      | ro     | DOUT0-3 is valid |
 | 31:3 | -         | ro     | reads 0 |
 
 These are just aes_core's key_ready / busy / done brought out. DONE stays high
@@ -158,6 +198,9 @@ endian and it would be easy to end up mirrored.
         write CTRL.START
         poll STATUS until DONE   (or wait for the irq)
         read DOUT0-3
+
+For CTR mode, write CTR0-3 once before the first block and write START and CTR (0x12)
+instead of START.
 
 When you're done with the key, write CTRL.KEY_WIPE.
 

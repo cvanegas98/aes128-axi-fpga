@@ -1,7 +1,7 @@
 Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
 -------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2019.2 (win64) Build 2708876 Wed Nov  6 21:40:23 MST 2019
-| Date         : Wed Dec 23 11:57:33 2026
+| Date         : Wed Dec 23 14:45:15 2026
 | Command      : report_timing -max_paths 5 -file fmax_5.4ns_paths.rpt
 | Design       : aes_uart_top
 | Device       : 7a35t-cpg236
@@ -10,19 +10,19 @@ Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
 
 Timing Report
 
-Slack (MET) :             0.181ns  (required time - arrival time)
-  Source:                 u_axi/g0_b0_i_6/C
+Slack (MET) :             0.053ns  (required time - arrival time)
+  Source:                 g0_b0__1_i_1/C
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
-  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[10][66]/D
+  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[7][51]/D
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
   Path Group:             sys_clk
   Path Type:              Setup (Max at Slow Process Corner)
   Requirement:            5.400ns  (sys_clk rise@5.400ns - sys_clk rise@0.000ns)
-  Data Path Delay:        4.795ns  (logic 1.210ns (25.235%)  route 3.585ns (74.765%))
-  Logic Levels:           4  (LUT2=1 LUT6=2 MUXF7=1)
-  Clock Path Skew:        -0.119ns (DCD - SCD + CPR)
-    Destination Clock Delay (DCD):    4.769ns = ( 10.169 - 5.400 ) 
-    Source Clock Delay      (SCD):    5.075ns
+  Data Path Delay:        4.955ns  (logic 1.271ns (25.650%)  route 3.684ns (74.350%))
+  Logic Levels:           4  (LUT3=1 LUT6=2 MUXF7=1)
+  Clock Path Skew:        -0.096ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    4.775ns = ( 10.175 - 5.400 ) 
+    Source Clock Delay      (SCD):    5.058ns
     Clock Pessimism Removal (CPR):    0.187ns
   Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
@@ -38,20 +38,20 @@ Slack (MET) :             0.181ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.458     1.458 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.967     3.425    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.096     3.521 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.554     5.075    u_axi/clk_IBUF_BUFG
-    SLICE_X36Y98         FDRE                                         r  u_axi/g0_b0_i_6/C
+                         net (fo=2879, routed)        1.537     5.058    clk_IBUF_BUFG
+    SLICE_X42Y77         FDRE                                         r  g0_b0__1_i_1/C
   -------------------------------------------------------------------    -------------------
-    SLICE_X36Y98         FDRE (Prop_fdre_C_Q)         0.456     5.531 r  u_axi/g0_b0_i_6/Q
-                         net (fo=34, routed)          1.114     6.645    u_axi/u_aes_core/u_key_expand/sel[5]
-    SLICE_X29Y89         LUT6 (Prop_lut6_I5_O)        0.124     6.769 r  u_axi/u_aes_core/u_key_expand/g0_b2/O
-                         net (fo=1, routed)           0.000     6.769    u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[1][98]
-    SLICE_X29Y89         MUXF7 (Prop_muxf7_I0_O)      0.212     6.981 r  u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[10][98]_i_2/O
-                         net (fo=1, routed)           0.780     7.762    u_axi/u_aes_core/u_key_expand/sb3_n_2
-    SLICE_X29Y82         LUT6 (Prop_lut6_I0_O)        0.299     8.061 r  u_axi/u_aes_core/u_key_expand/round_keys[10][98]_i_1/O
-                         net (fo=17, routed)          0.713     8.773    u_axi/u_aes_core/u_key_expand/p_0_in[98]
-    SLICE_X28Y80         LUT2 (Prop_lut2_I0_O)        0.119     8.892 r  u_axi/u_aes_core/u_key_expand/round_keys[10][66]_i_1/O
-                         net (fo=10, routed)          0.977     9.870    u_axi/u_aes_core/u_key_expand/p_0_in[66]
-    SLICE_X13Y78         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[10][66]/D
+    SLICE_X42Y77         FDRE (Prop_fdre_C_Q)         0.518     5.576 r  g0_b0__1_i_1/Q
+                         net (fo=34, routed)          1.312     6.888    u_axi/u_aes_core/u_key_expand/round_keys_reg[0][13]_0[0]
+    SLICE_X44Y83         LUT6 (Prop_lut6_I0_O)        0.124     7.012 r  u_axi/u_aes_core/u_key_expand/g0_b3__1/O
+                         net (fo=1, routed)           0.000     7.012    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[1][115]
+    SLICE_X44Y83         MUXF7 (Prop_muxf7_I0_O)      0.212     7.224 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][115]_i_2/O
+                         net (fo=1, routed)           0.659     7.884    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][115]_i_2_n_0
+    SLICE_X45Y83         LUT6 (Prop_lut6_I0_O)        0.299     8.183 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][115]_i_1/O
+                         net (fo=17, routed)          0.793     8.976    u_axi/u_aes_core/u_key_expand/sb1/p_0_in[27]
+    SLICE_X39Y86         LUT3 (Prop_lut3_I1_O)        0.118     9.094 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][51]_i_1/O
+                         net (fo=10, routed)          0.919    10.013    u_axi/u_aes_core/u_key_expand/p_0_in[51]
+    SLICE_X33Y91         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[7][51]/D
   -------------------------------------------------------------------    -------------------
 
                          (clock sys_clk rise edge)    5.400     5.400 r  
@@ -60,30 +60,30 @@ Slack (MET) :             0.181ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.388     6.788 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.862     8.650    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.091     8.741 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.428    10.169    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
-    SLICE_X13Y78         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[10][66]/C
-                         clock pessimism              0.187    10.356    
-                         clock uncertainty           -0.035    10.320    
-    SLICE_X13Y78         FDRE (Setup_fdre_C_D)       -0.269    10.051    u_axi/u_aes_core/u_key_expand/round_keys_reg[10][66]
+                         net (fo=2879, routed)        1.434    10.175    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
+    SLICE_X33Y91         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[7][51]/C
+                         clock pessimism              0.187    10.362    
+                         clock uncertainty           -0.035    10.326    
+    SLICE_X33Y91         FDRE (Setup_fdre_C_D)       -0.260    10.066    u_axi/u_aes_core/u_key_expand/round_keys_reg[7][51]
   -------------------------------------------------------------------
-                         required time                         10.051    
-                         arrival time                          -9.870    
+                         required time                         10.066    
+                         arrival time                         -10.013    
   -------------------------------------------------------------------
-                         slack                                  0.181    
+                         slack                                  0.053    
 
-Slack (MET) :             0.221ns  (required time - arrival time)
-  Source:                 u_axi/g0_b0_i_6/C
+Slack (MET) :             0.074ns  (required time - arrival time)
+  Source:                 g0_b0__1_i_1/C
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
-  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[9][66]/D
+  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[9][51]/D
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
   Path Group:             sys_clk
   Path Type:              Setup (Max at Slow Process Corner)
   Requirement:            5.400ns  (sys_clk rise@5.400ns - sys_clk rise@0.000ns)
-  Data Path Delay:        4.721ns  (logic 1.210ns (25.630%)  route 3.511ns (74.370%))
-  Logic Levels:           4  (LUT2=1 LUT6=2 MUXF7=1)
-  Clock Path Skew:        -0.121ns (DCD - SCD + CPR)
-    Destination Clock Delay (DCD):    4.767ns = ( 10.167 - 5.400 ) 
-    Source Clock Delay      (SCD):    5.075ns
+  Data Path Delay:        4.911ns  (logic 1.271ns (25.882%)  route 3.640ns (74.118%))
+  Logic Levels:           4  (LUT3=1 LUT6=2 MUXF7=1)
+  Clock Path Skew:        -0.097ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    4.774ns = ( 10.174 - 5.400 ) 
+    Source Clock Delay      (SCD):    5.058ns
     Clock Pessimism Removal (CPR):    0.187ns
   Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
@@ -99,20 +99,20 @@ Slack (MET) :             0.221ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.458     1.458 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.967     3.425    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.096     3.521 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.554     5.075    u_axi/clk_IBUF_BUFG
-    SLICE_X36Y98         FDRE                                         r  u_axi/g0_b0_i_6/C
+                         net (fo=2879, routed)        1.537     5.058    clk_IBUF_BUFG
+    SLICE_X42Y77         FDRE                                         r  g0_b0__1_i_1/C
   -------------------------------------------------------------------    -------------------
-    SLICE_X36Y98         FDRE (Prop_fdre_C_Q)         0.456     5.531 r  u_axi/g0_b0_i_6/Q
-                         net (fo=34, routed)          1.114     6.645    u_axi/u_aes_core/u_key_expand/sel[5]
-    SLICE_X29Y89         LUT6 (Prop_lut6_I5_O)        0.124     6.769 r  u_axi/u_aes_core/u_key_expand/g0_b2/O
-                         net (fo=1, routed)           0.000     6.769    u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[1][98]
-    SLICE_X29Y89         MUXF7 (Prop_muxf7_I0_O)      0.212     6.981 r  u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[10][98]_i_2/O
-                         net (fo=1, routed)           0.780     7.762    u_axi/u_aes_core/u_key_expand/sb3_n_2
-    SLICE_X29Y82         LUT6 (Prop_lut6_I0_O)        0.299     8.061 r  u_axi/u_aes_core/u_key_expand/round_keys[10][98]_i_1/O
-                         net (fo=17, routed)          0.713     8.773    u_axi/u_aes_core/u_key_expand/p_0_in[98]
-    SLICE_X28Y80         LUT2 (Prop_lut2_I0_O)        0.119     8.892 r  u_axi/u_aes_core/u_key_expand/round_keys[10][66]_i_1/O
-                         net (fo=10, routed)          0.903     9.796    u_axi/u_aes_core/u_key_expand/p_0_in[66]
-    SLICE_X15Y77         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[9][66]/D
+    SLICE_X42Y77         FDRE (Prop_fdre_C_Q)         0.518     5.576 r  g0_b0__1_i_1/Q
+                         net (fo=34, routed)          1.312     6.888    u_axi/u_aes_core/u_key_expand/round_keys_reg[0][13]_0[0]
+    SLICE_X44Y83         LUT6 (Prop_lut6_I0_O)        0.124     7.012 r  u_axi/u_aes_core/u_key_expand/g0_b3__1/O
+                         net (fo=1, routed)           0.000     7.012    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[1][115]
+    SLICE_X44Y83         MUXF7 (Prop_muxf7_I0_O)      0.212     7.224 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][115]_i_2/O
+                         net (fo=1, routed)           0.659     7.884    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][115]_i_2_n_0
+    SLICE_X45Y83         LUT6 (Prop_lut6_I0_O)        0.299     8.183 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][115]_i_1/O
+                         net (fo=17, routed)          0.793     8.976    u_axi/u_aes_core/u_key_expand/sb1/p_0_in[27]
+    SLICE_X39Y86         LUT3 (Prop_lut3_I1_O)        0.118     9.094 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][51]_i_1/O
+                         net (fo=10, routed)          0.875     9.969    u_axi/u_aes_core/u_key_expand/p_0_in[51]
+    SLICE_X33Y89         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[9][51]/D
   -------------------------------------------------------------------    -------------------
 
                          (clock sys_clk rise edge)    5.400     5.400 r  
@@ -121,30 +121,30 @@ Slack (MET) :             0.221ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.388     6.788 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.862     8.650    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.091     8.741 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.426    10.167    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
-    SLICE_X15Y77         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[9][66]/C
-                         clock pessimism              0.187    10.354    
-                         clock uncertainty           -0.035    10.318    
-    SLICE_X15Y77         FDRE (Setup_fdre_C_D)       -0.301    10.017    u_axi/u_aes_core/u_key_expand/round_keys_reg[9][66]
+                         net (fo=2879, routed)        1.433    10.174    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
+    SLICE_X33Y89         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[9][51]/C
+                         clock pessimism              0.187    10.361    
+                         clock uncertainty           -0.035    10.325    
+    SLICE_X33Y89         FDRE (Setup_fdre_C_D)       -0.283    10.042    u_axi/u_aes_core/u_key_expand/round_keys_reg[9][51]
   -------------------------------------------------------------------
-                         required time                         10.017    
-                         arrival time                          -9.796    
+                         required time                         10.042    
+                         arrival time                          -9.969    
   -------------------------------------------------------------------
-                         slack                                  0.221    
+                         slack                                  0.074    
 
-Slack (MET) :             0.232ns  (required time - arrival time)
-  Source:                 u_axi/g0_b0_i_6/C
+Slack (MET) :             0.131ns  (required time - arrival time)
+  Source:                 g0_b0__1_i_6/C
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
-  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[3][66]/D
+  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[6][50]/D
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
   Path Group:             sys_clk
   Path Type:              Setup (Max at Slow Process Corner)
   Requirement:            5.400ns  (sys_clk rise@5.400ns - sys_clk rise@0.000ns)
-  Data Path Delay:        4.751ns  (logic 1.210ns (25.466%)  route 3.541ns (74.534%))
-  Logic Levels:           4  (LUT2=1 LUT6=2 MUXF7=1)
-  Clock Path Skew:        -0.115ns (DCD - SCD + CPR)
-    Destination Clock Delay (DCD):    4.773ns = ( 10.173 - 5.400 ) 
-    Source Clock Delay      (SCD):    5.075ns
+  Data Path Delay:        4.863ns  (logic 1.214ns (24.963%)  route 3.649ns (75.037%))
+  Logic Levels:           4  (LUT3=1 LUT6=2 MUXF7=1)
+  Clock Path Skew:        -0.101ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    4.775ns = ( 10.175 - 5.400 ) 
+    Source Clock Delay      (SCD):    5.063ns
     Clock Pessimism Removal (CPR):    0.187ns
   Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
@@ -160,20 +160,20 @@ Slack (MET) :             0.232ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.458     1.458 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.967     3.425    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.096     3.521 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.554     5.075    u_axi/clk_IBUF_BUFG
-    SLICE_X36Y98         FDRE                                         r  u_axi/g0_b0_i_6/C
+                         net (fo=2879, routed)        1.542     5.063    clk_IBUF_BUFG
+    SLICE_X44Y79         FDRE                                         r  g0_b0__1_i_6/C
   -------------------------------------------------------------------    -------------------
-    SLICE_X36Y98         FDRE (Prop_fdre_C_Q)         0.456     5.531 r  u_axi/g0_b0_i_6/Q
-                         net (fo=34, routed)          1.114     6.645    u_axi/u_aes_core/u_key_expand/sel[5]
-    SLICE_X29Y89         LUT6 (Prop_lut6_I5_O)        0.124     6.769 r  u_axi/u_aes_core/u_key_expand/g0_b2/O
-                         net (fo=1, routed)           0.000     6.769    u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[1][98]
-    SLICE_X29Y89         MUXF7 (Prop_muxf7_I0_O)      0.212     6.981 r  u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[10][98]_i_2/O
-                         net (fo=1, routed)           0.780     7.762    u_axi/u_aes_core/u_key_expand/sb3_n_2
-    SLICE_X29Y82         LUT6 (Prop_lut6_I0_O)        0.299     8.061 r  u_axi/u_aes_core/u_key_expand/round_keys[10][98]_i_1/O
-                         net (fo=17, routed)          0.713     8.773    u_axi/u_aes_core/u_key_expand/p_0_in[98]
-    SLICE_X28Y80         LUT2 (Prop_lut2_I0_O)        0.119     8.892 r  u_axi/u_aes_core/u_key_expand/round_keys[10][66]_i_1/O
-                         net (fo=10, routed)          0.934     9.826    u_axi/u_aes_core/u_key_expand/p_0_in[66]
-    SLICE_X13Y82         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[3][66]/D
+    SLICE_X44Y79         FDRE (Prop_fdre_C_Q)         0.456     5.519 r  g0_b0__1_i_6/Q
+                         net (fo=34, routed)          1.385     6.904    u_axi/u_aes_core/u_key_expand/round_keys_reg[0][13]_0[5]
+    SLICE_X43Y84         LUT6 (Prop_lut6_I5_O)        0.124     7.028 r  u_axi/u_aes_core/u_key_expand/g1_b2__1/O
+                         net (fo=1, routed)           0.000     7.028    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[1][114]_0
+    SLICE_X43Y84         MUXF7 (Prop_muxf7_I1_O)      0.217     7.245 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][114]_i_2/O
+                         net (fo=1, routed)           0.575     7.820    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][114]_i_2_n_0
+    SLICE_X43Y85         LUT6 (Prop_lut6_I0_O)        0.299     8.119 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][114]_i_1/O
+                         net (fo=17, routed)          0.988     9.107    u_axi/u_aes_core/u_key_expand/sb1/p_0_in[26]
+    SLICE_X33Y88         LUT3 (Prop_lut3_I1_O)        0.118     9.225 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][50]_i_1/O
+                         net (fo=10, routed)          0.701     9.926    u_axi/u_aes_core/u_key_expand/p_0_in[50]
+    SLICE_X31Y91         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[6][50]/D
   -------------------------------------------------------------------    -------------------
 
                          (clock sys_clk rise edge)    5.400     5.400 r  
@@ -182,30 +182,93 @@ Slack (MET) :             0.232ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.388     6.788 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.862     8.650    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.091     8.741 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.432    10.173    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
-    SLICE_X13Y82         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[3][66]/C
-                         clock pessimism              0.187    10.360    
-                         clock uncertainty           -0.035    10.324    
-    SLICE_X13Y82         FDRE (Setup_fdre_C_D)       -0.266    10.058    u_axi/u_aes_core/u_key_expand/round_keys_reg[3][66]
+                         net (fo=2879, routed)        1.434    10.175    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
+    SLICE_X31Y91         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[6][50]/C
+                         clock pessimism              0.187    10.362    
+                         clock uncertainty           -0.035    10.326    
+    SLICE_X31Y91         FDRE (Setup_fdre_C_D)       -0.269    10.057    u_axi/u_aes_core/u_key_expand/round_keys_reg[6][50]
   -------------------------------------------------------------------
-                         required time                         10.058    
-                         arrival time                          -9.826    
+                         required time                         10.057    
+                         arrival time                          -9.926    
   -------------------------------------------------------------------
-                         slack                                  0.232    
+                         slack                                  0.131    
 
-Slack (MET) :             0.241ns  (required time - arrival time)
-  Source:                 u_axi/g0_b0__1_i_2/C
+Slack (MET) :             0.135ns  (required time - arrival time)
+  Source:                 g0_b0__2_i_2/C
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
-  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[10][84]/D
+  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[8][93]/D
                             (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
   Path Group:             sys_clk
   Path Type:              Setup (Max at Slow Process Corner)
   Requirement:            5.400ns  (sys_clk rise@5.400ns - sys_clk rise@0.000ns)
-  Data Path Delay:        4.908ns  (logic 1.207ns (24.590%)  route 3.701ns (75.410%))
-  Logic Levels:           4  (LUT2=1 LUT6=2 MUXF7=1)
-  Clock Path Skew:        0.070ns (DCD - SCD + CPR)
-    Destination Clock Delay (DCD):    4.955ns = ( 10.355 - 5.400 ) 
-    Source Clock Delay      (SCD):    5.072ns
+  Data Path Delay:        4.954ns  (logic 1.418ns (28.623%)  route 3.536ns (71.377%))
+  Logic Levels:           5  (LUT2=1 LUT6=2 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.046ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    4.766ns = ( 10.166 - 5.400 ) 
+    Source Clock Delay      (SCD):    5.070ns
+    Clock Pessimism Removal (CPR):    0.258ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock sys_clk rise edge)    0.000     0.000 r  
+    W5                                                0.000     0.000 r  clk (IN)
+                         net (fo=0)                   0.000     0.000    clk
+    W5                   IBUF (Prop_ibuf_I_O)         1.458     1.458 r  clk_IBUF_inst/O
+                         net (fo=1, routed)           1.967     3.425    clk_IBUF
+    BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.096     3.521 r  clk_IBUF_BUFG_inst/O
+                         net (fo=2879, routed)        1.549     5.070    clk_IBUF_BUFG
+    SLICE_X14Y83         FDRE                                         r  g0_b0__2_i_2/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X14Y83         FDRE (Prop_fdre_C_Q)         0.518     5.588 r  g0_b0__2_i_2/Q
+                         net (fo=34, routed)          1.224     6.812    u_axi/u_aes_core/u_key_expand/round_keys_reg[1][21]_0[1]
+    SLICE_X15Y86         LUT6 (Prop_lut6_I1_O)        0.124     6.936 r  u_axi/u_aes_core/u_key_expand/g0_b5__2/O
+                         net (fo=1, routed)           0.000     6.936    u_axi/u_aes_core/u_key_expand/sb0/round_keys_reg[10][125]_i_2_0
+    SLICE_X15Y86         MUXF7 (Prop_muxf7_I0_O)      0.238     7.174 r  u_axi/u_aes_core/u_key_expand/sb0/round_keys_reg[10][125]_i_3/O
+                         net (fo=1, routed)           0.000     7.174    u_axi/u_aes_core/u_key_expand/sb0/round_keys_reg[10][125]_i_3_n_0
+    SLICE_X15Y86         MUXF8 (Prop_muxf8_I0_O)      0.104     7.278 r  u_axi/u_aes_core/u_key_expand/sb0/round_keys_reg[10][125]_i_2/O
+                         net (fo=1, routed)           0.584     7.862    u_axi/u_aes_core/u_key_expand/sb0/sub[29]
+    SLICE_X12Y85         LUT6 (Prop_lut6_I5_O)        0.316     8.178 r  u_axi/u_aes_core/u_key_expand/sb0/round_keys[10][125]_i_1/O
+                         net (fo=17, routed)          0.843     9.021    u_axi/u_aes_core/u_key_expand/sb0/p_0_in[29]
+    SLICE_X9Y82          LUT2 (Prop_lut2_I0_O)        0.118     9.139 r  u_axi/u_aes_core/u_key_expand/sb0/round_keys[10][93]_i_1/O
+                         net (fo=10, routed)          0.885    10.024    u_axi/u_aes_core/u_key_expand/p_0_in[93]
+    SLICE_X8Y76          FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[8][93]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock sys_clk rise edge)    5.400     5.400 r  
+    W5                                                0.000     5.400 r  clk (IN)
+                         net (fo=0)                   0.000     5.400    clk
+    W5                   IBUF (Prop_ibuf_I_O)         1.388     6.788 r  clk_IBUF_inst/O
+                         net (fo=1, routed)           1.862     8.650    clk_IBUF
+    BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.091     8.741 r  clk_IBUF_BUFG_inst/O
+                         net (fo=2879, routed)        1.425    10.166    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
+    SLICE_X8Y76          FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[8][93]/C
+                         clock pessimism              0.258    10.424    
+                         clock uncertainty           -0.035    10.389    
+    SLICE_X8Y76          FDRE (Setup_fdre_C_D)       -0.230    10.159    u_axi/u_aes_core/u_key_expand/round_keys_reg[8][93]
+  -------------------------------------------------------------------
+                         required time                         10.159    
+                         arrival time                         -10.024    
+  -------------------------------------------------------------------
+                         slack                                  0.135    
+
+Slack (MET) :             0.149ns  (required time - arrival time)
+  Source:                 g0_b0__1_i_6/C
+                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
+  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[2][50]/D
+                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
+  Path Group:             sys_clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            5.400ns  (sys_clk rise@5.400ns - sys_clk rise@0.000ns)
+  Data Path Delay:        4.851ns  (logic 1.214ns (25.027%)  route 3.637ns (74.973%))
+  Logic Levels:           4  (LUT3=1 LUT6=2 MUXF7=1)
+  Clock Path Skew:        -0.102ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    4.774ns = ( 10.174 - 5.400 ) 
+    Source Clock Delay      (SCD):    5.063ns
     Clock Pessimism Removal (CPR):    0.187ns
   Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
@@ -221,81 +284,20 @@ Slack (MET) :             0.241ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.458     1.458 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.967     3.425    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.096     3.521 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.551     5.072    u_axi/clk_IBUF_BUFG
-    SLICE_X35Y91         FDRE                                         r  u_axi/g0_b0__1_i_2/C
+                         net (fo=2879, routed)        1.542     5.063    clk_IBUF_BUFG
+    SLICE_X44Y79         FDRE                                         r  g0_b0__1_i_6/C
   -------------------------------------------------------------------    -------------------
-    SLICE_X35Y91         FDRE (Prop_fdre_C_Q)         0.456     5.528 r  u_axi/g0_b0__1_i_2/Q
-                         net (fo=34, routed)          1.133     6.661    u_axi/u_aes_core/u_key_expand/round_keys_reg[1][13]_0[1]
-    SLICE_X36Y90         LUT6 (Prop_lut6_I1_O)        0.124     6.785 r  u_axi/u_aes_core/u_key_expand/g0_b4__1/O
-                         net (fo=1, routed)           0.000     6.785    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[1][116]
-    SLICE_X36Y90         MUXF7 (Prop_muxf7_I0_O)      0.212     6.997 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][116]_i_2/O
-                         net (fo=1, routed)           0.608     7.605    u_axi/u_aes_core/u_key_expand/sb1_n_4
-    SLICE_X36Y90         LUT6 (Prop_lut6_I0_O)        0.299     7.904 r  u_axi/u_aes_core/u_key_expand/round_keys[10][116]_i_1/O
-                         net (fo=17, routed)          0.857     8.761    u_axi/u_aes_core/u_key_expand/p_0_in[116]
-    SLICE_X30Y98         LUT2 (Prop_lut2_I0_O)        0.116     8.877 r  u_axi/u_aes_core/u_key_expand/round_keys[10][84]_i_1/O
-                         net (fo=10, routed)          1.103     9.980    u_axi/u_aes_core/u_key_expand/p_0_in[84]
-    SLICE_X17Y103        FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[10][84]/D
-  -------------------------------------------------------------------    -------------------
-
-                         (clock sys_clk rise edge)    5.400     5.400 r  
-    W5                                                0.000     5.400 r  clk (IN)
-                         net (fo=0)                   0.000     5.400    clk
-    W5                   IBUF (Prop_ibuf_I_O)         1.388     6.788 r  clk_IBUF_inst/O
-                         net (fo=1, routed)           1.862     8.650    clk_IBUF
-    BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.091     8.741 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.614    10.355    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
-    SLICE_X17Y103        FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[10][84]/C
-                         clock pessimism              0.187    10.542    
-                         clock uncertainty           -0.035    10.507    
-    SLICE_X17Y103        FDRE (Setup_fdre_C_D)       -0.285    10.222    u_axi/u_aes_core/u_key_expand/round_keys_reg[10][84]
-  -------------------------------------------------------------------
-                         required time                         10.222    
-                         arrival time                          -9.980    
-  -------------------------------------------------------------------
-                         slack                                  0.241    
-
-Slack (MET) :             0.243ns  (required time - arrival time)
-  Source:                 u_axi/g0_b0_i_6/C
-                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
-  Destination:            u_axi/u_aes_core/u_key_expand/round_keys_reg[2][66]/D
-                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.700ns period=5.400ns})
-  Path Group:             sys_clk
-  Path Type:              Setup (Max at Slow Process Corner)
-  Requirement:            5.400ns  (sys_clk rise@5.400ns - sys_clk rise@0.000ns)
-  Data Path Delay:        4.762ns  (logic 1.210ns (25.409%)  route 3.552ns (74.591%))
-  Logic Levels:           4  (LUT2=1 LUT6=2 MUXF7=1)
-  Clock Path Skew:        -0.121ns (DCD - SCD + CPR)
-    Destination Clock Delay (DCD):    4.767ns = ( 10.167 - 5.400 ) 
-    Source Clock Delay      (SCD):    5.075ns
-    Clock Pessimism Removal (CPR):    0.187ns
-  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
-    Total System Jitter     (TSJ):    0.071ns
-    Total Input Jitter      (TIJ):    0.000ns
-    Discrete Jitter          (DJ):    0.000ns
-    Phase Error              (PE):    0.000ns
-
-    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
-  -------------------------------------------------------------------    -------------------
-                         (clock sys_clk rise edge)    0.000     0.000 r  
-    W5                                                0.000     0.000 r  clk (IN)
-                         net (fo=0)                   0.000     0.000    clk
-    W5                   IBUF (Prop_ibuf_I_O)         1.458     1.458 r  clk_IBUF_inst/O
-                         net (fo=1, routed)           1.967     3.425    clk_IBUF
-    BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.096     3.521 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.554     5.075    u_axi/clk_IBUF_BUFG
-    SLICE_X36Y98         FDRE                                         r  u_axi/g0_b0_i_6/C
-  -------------------------------------------------------------------    -------------------
-    SLICE_X36Y98         FDRE (Prop_fdre_C_Q)         0.456     5.531 r  u_axi/g0_b0_i_6/Q
-                         net (fo=34, routed)          1.114     6.645    u_axi/u_aes_core/u_key_expand/sel[5]
-    SLICE_X29Y89         LUT6 (Prop_lut6_I5_O)        0.124     6.769 r  u_axi/u_aes_core/u_key_expand/g0_b2/O
-                         net (fo=1, routed)           0.000     6.769    u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[1][98]
-    SLICE_X29Y89         MUXF7 (Prop_muxf7_I0_O)      0.212     6.981 r  u_axi/u_aes_core/u_key_expand/sb3/round_keys_reg[10][98]_i_2/O
-                         net (fo=1, routed)           0.780     7.762    u_axi/u_aes_core/u_key_expand/sb3_n_2
-    SLICE_X29Y82         LUT6 (Prop_lut6_I0_O)        0.299     8.061 r  u_axi/u_aes_core/u_key_expand/round_keys[10][98]_i_1/O
-                         net (fo=17, routed)          0.713     8.773    u_axi/u_aes_core/u_key_expand/p_0_in[98]
-    SLICE_X28Y80         LUT2 (Prop_lut2_I0_O)        0.119     8.892 r  u_axi/u_aes_core/u_key_expand/round_keys[10][66]_i_1/O
-                         net (fo=10, routed)          0.944     9.837    u_axi/u_aes_core/u_key_expand/p_0_in[66]
-    SLICE_X14Y77         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[2][66]/D
+    SLICE_X44Y79         FDRE (Prop_fdre_C_Q)         0.456     5.519 r  g0_b0__1_i_6/Q
+                         net (fo=34, routed)          1.385     6.904    u_axi/u_aes_core/u_key_expand/round_keys_reg[0][13]_0[5]
+    SLICE_X43Y84         LUT6 (Prop_lut6_I5_O)        0.124     7.028 r  u_axi/u_aes_core/u_key_expand/g1_b2__1/O
+                         net (fo=1, routed)           0.000     7.028    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[1][114]_0
+    SLICE_X43Y84         MUXF7 (Prop_muxf7_I1_O)      0.217     7.245 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][114]_i_2/O
+                         net (fo=1, routed)           0.575     7.820    u_axi/u_aes_core/u_key_expand/sb1/round_keys_reg[10][114]_i_2_n_0
+    SLICE_X43Y85         LUT6 (Prop_lut6_I0_O)        0.299     8.119 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][114]_i_1/O
+                         net (fo=17, routed)          0.988     9.107    u_axi/u_aes_core/u_key_expand/sb1/p_0_in[26]
+    SLICE_X33Y88         LUT3 (Prop_lut3_I1_O)        0.118     9.225 r  u_axi/u_aes_core/u_key_expand/sb1/round_keys[10][50]_i_1/O
+                         net (fo=10, routed)          0.689     9.914    u_axi/u_aes_core/u_key_expand/p_0_in[50]
+    SLICE_X31Y90         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[2][50]/D
   -------------------------------------------------------------------    -------------------
 
                          (clock sys_clk rise edge)    5.400     5.400 r  
@@ -304,16 +306,16 @@ Slack (MET) :             0.243ns  (required time - arrival time)
     W5                   IBUF (Prop_ibuf_I_O)         1.388     6.788 r  clk_IBUF_inst/O
                          net (fo=1, routed)           1.862     8.650    clk_IBUF
     BUFGCTRL_X0Y0        BUFG (Prop_bufg_I_O)         0.091     8.741 r  clk_IBUF_BUFG_inst/O
-                         net (fo=2614, routed)        1.426    10.167    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
-    SLICE_X14Y77         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[2][66]/C
-                         clock pessimism              0.187    10.354    
-                         clock uncertainty           -0.035    10.318    
-    SLICE_X14Y77         FDRE (Setup_fdre_C_D)       -0.238    10.080    u_axi/u_aes_core/u_key_expand/round_keys_reg[2][66]
+                         net (fo=2879, routed)        1.433    10.174    u_axi/u_aes_core/u_key_expand/clk_IBUF_BUFG
+    SLICE_X31Y90         FDRE                                         r  u_axi/u_aes_core/u_key_expand/round_keys_reg[2][50]/C
+                         clock pessimism              0.187    10.361    
+                         clock uncertainty           -0.035    10.325    
+    SLICE_X31Y90         FDRE (Setup_fdre_C_D)       -0.263    10.062    u_axi/u_aes_core/u_key_expand/round_keys_reg[2][50]
   -------------------------------------------------------------------
-                         required time                         10.080    
-                         arrival time                          -9.837    
+                         required time                         10.062    
+                         arrival time                          -9.914    
   -------------------------------------------------------------------
-                         slack                                  0.243    
+                         slack                                  0.149    
 
 
 

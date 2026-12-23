@@ -2,7 +2,7 @@
 
 [![sim](https://github.com/cvanegas98/aes128-axi-fpga/actions/workflows/sim.yml/badge.svg)](https://github.com/cvanegas98/aes128-axi-fpga/actions/workflows/sim.yml)
 
-AES-128 encrypt-only core in SystemVerilog with an AXI4-Lite wrapper and a
+AES-128 core in SystemVerilog with CTR mode, an AXI4-Lite wrapper and a
 UART command bridge, running on a Basys 3. Iterative, one round per clock:
 11 cycles per block in the core at 100 MHz on the board, measured Fmax 185 MHz.
 Everything is verified against a python model that is itself checked against
@@ -12,23 +12,25 @@ FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 
 | | |
 |---|---|
-| what | AES-128 encrypt core + AXI4-Lite slave + UART-to-AXI bridge, on a Basys 3 (Artix-7 xc7a35t) |
+| what | AES-128 encrypt core + CTR mode + AXI4-Lite slave + UART-to-AXI bridge, on a Basys 3 (Artix-7 xc7a35t) |
 | architecture | iterative, one round per clock, round keys expanded once and held in registers |
 | core throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 2.15 Gb/s at the measured 185.2 MHz Fmax |
 | over the AXI bus | 39 cycles per block with a simple one-transaction-at-a-time master: 0.33 Gb/s at 100 MHz |
 | latency | 10 cycles start to done |
-| area | 2017 LUT (9.7% of the part), 2606 FF (6.3%), 1.5 BRAM, 0 DSP |
-| verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, 1000 random vectors from a python model |
+| area | 2305 LUT (11.1% of the part), 2871 FF (6.9%), 1.5 BRAM, 0 DSP |
+| verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, the NIST SP 800-38A and RFC 3686 CTR examples, 1000 random vectors from a python model |
 | verification | self checking tb per module, AXI protocol assertions, randomized bus skew/stall soak, functional coverage, every tb mutation tested |
-| on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures |
+| on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures. CTR messages encrypted and decrypted |
+| modes | CTR, which encrypts and decrypts with the same core, and plain ECB |
 | security | key registers are write only, so the key never comes back out over the bus. a wipe command (or a reset) zeros the key, every round key and the AES state, even in the middle of a block |
 
 Vivado 2019.2, part xc7a35tcpg236-1 (the Basys 3 Artix-7). No IP cores
 anywhere, on purpose - nothing to regenerate or version-match, the whole
 design is the .sv files in this repo.
 
-Scope was cut to stay finishable: encrypt only (no decrypt), ECB, single
-block, key expanded up front into registers. docs/STATUS.md is the running
+Scope was cut to stay finishable: the cipher only goes in the encrypt
+direction (CTR mode doesn't need the other one), key expanded up front into
+registers. docs/STATUS.md is the running
 log of how it got built, including the wrong turns.
 
 ## what it is
@@ -42,24 +44,44 @@ as the xor it is. key_expand computes one round key per cycle and holds all
 each - that is the reason key_load and start are separate controls instead
 of one.
 
-aes_axi_lite wraps it in 14 registers in a 64 byte aperture. The bridge
-speaks four commands over serial ('K' + 16 bytes loads a key, 'E' + 16
-bytes encrypts and answers with 16, 'S' reads status, 'Z' wipes the key) and drives the wrapper
-as a real AXI master - it is the register map's "how software drives it"
+aes_axi_lite wraps it in 18 registers in a 128 byte aperture. The bridge
+speaks six commands over serial and drives the wrapper as a real AXI master - it is the register map's "how software drives it"
 sequence built in hardware. The board top adds a reset synchronizer, a
 heartbeat led, and sticky error leds, because when the serial link is what
 broke, leds are the only output left.
+
+| command | what it does | answer |
+|---|---|---|
+| 'K' + 16 bytes | load a key | none |
+| 'E' + 16 bytes | encrypt one block, ECB | 16 bytes |
+| 'N' + 16 bytes | load the nonce and starting counter | none |
+| 'C' + 16 bytes | encrypt or decrypt the next block, CTR mode | 16 bytes |
+| 'S' | read STATUS | 1 byte |
+| 'Z' | wipe the key | none |
+
+### CTR mode
+
+ECB encrypts every block by itself, so equal blocks come out equal and patterns
+in the data survive. In CTR mode the core encrypts a counter instead and the data
+gets xored with the result. The counter is different for every block, so the same
+16 bytes never come out the same way twice. Doing it again with the same counter
+undoes the xor, so it decrypts too, without building the inverse cipher.
+
+It sits in aes_axi_lite, aes_core didn't change at all. The counter is a 96 bit
+nonce plus a 32 bit count that goes up by itself, so software writes it once per
+message. The one rule: never use a nonce twice with the same key.
+docs/register_map.md says why, and what CTR mode doesn't protect against.
 
 ## register map
 
 | offset    | name   | access | what it does                       |
 |-----------|--------|--------|------------------------------------|
-| 0x00      | CTRL   | rw     | KEY_LOAD / START / KEY_WIPE (write 1 to pulse), IRQ_EN |
+| 0x00      | CTRL   | rw     | KEY_LOAD / START / KEY_WIPE / CTR (write 1 to pulse), IRQ_EN |
 | 0x04      | STATUS | ro     | KEY_READY, BUSY, DONE              |
 | 0x08-0x14 | KEY0-3 | wo     | key, msb word first - reads 0, the key never comes back out |
-| 0x18-0x24 | DIN0-3 | rw     | plaintext, msb word first          |
-| 0x28-0x34 | DOUT0-3| ro     | ciphertext - a holding register captured on
-                                the done edge, never the core's live state |
+| 0x18-0x24 | DIN0-3 | rw     | data in, msb word first            |
+| 0x28-0x34 | DOUT0-3| ro     | data out - a holding register captured on the done edge, never the core's live state |
+| 0x40-0x4C | CTR0-3 | rw     | nonce and block count for CTR mode |
 
 Details, edge cases, and the word order convention are in
 docs/register_map.md - it was written before the RTL and the RTL was built
@@ -112,6 +134,15 @@ of an encryption, and tb_aes_uart_top sends 'Z' and goes through everything that
 ever held the key, down to the serial receiver. All 19 bugs I planted in it were
 caught, like leaving just one round key behind.
 
+CTR mode is checked against the examples in NIST SP 800-38A and RFC 3686, then
+random messages from the model (which has to agree with pycryptodome), including one
+where the counter wraps. The tests write the counter once per message, so they only
+pass if it really counts by itself. They also decrypt everything back, and try to
+move the counter in every way that shouldn't work: START while busy, with no key,
+with KEY_LOAD in the same write. I planted 26 bugs and 25 were caught. The last one
+stored the CTR bit on every CTRL write instead of only on a START, and that can't
+change anything because the bit is only looked at in the cycle START fires.
+
 Coverage is measured, not assumed. tb_aes_axi_lite has covergroups on the
 bus: every register region written and read (including writes to read only
 and unmapped addresses), each byte enable pattern the tests depend on, every
@@ -150,7 +181,7 @@ gui-built bitstream.
 
 ## numbers
 
-Post route on the xc7a35t-1: 2017 LUT (9.7% of the part), 2606 FF (6.3%), 1.5
+Post route on the xc7a35t-1: 2305 LUT (11.1% of the part), 2871 FF (6.9%), 1.5
 BRAM (the four key expansion sboxes), zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
 expansion ~11 cycles once per key. That is 128 bits every 110 ns, 1.16 Gb/s
 of core throughput at 100 MHz (2.15 Gb/s at 185.2 MHz).
@@ -166,7 +197,7 @@ by the 115200 baud serial link long before the core, about 2.9 ms of
 serial time per block (33 bytes at 10 bits each) against 0.11 us of
 encryption.
 
-Timing closes at the board's 100 MHz with 2.5 ns to spare (WNS +2.462 ns).
+Timing closes at the board's 100 MHz with 2.1 ns to spare (WNS +2.115 ns).
 To see how fast it can really go, vivado/fmax_sweep.tcl tightens the clock and
 reruns the whole flow:
 
@@ -217,7 +248,7 @@ simulation's vcd file.
        pip install pyserial
        python host/board_kat.py COM5        (whatever port the board got)
 
-   that runs the bring-up ladder; add --nist to run all 284 NIST AESAVS
+   that runs the bring-up ladder, the CTR messages and the key wipe; add --nist to run all 284 NIST AESAVS
    vectors, and --vectors 1000 to push every line of random_1000.txt through
    the board with the python model as the judge.
 

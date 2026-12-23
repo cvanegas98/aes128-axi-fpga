@@ -31,7 +31,7 @@
 //   led[3] overrun     a command byte arrived while the bridge was busy
 //   led[4] frame_err   a stop bit was low - usually the wrong baud rate
 //   led[5] resp_err    an AXI response was not OKAY (should never light)
-//   led[6] cmd_err     an 'E' arrived with no key loaded, so it was dropped
+//   led[6] cmd_err     an 'E' or 'C' arrived with no key loaded, so it was dropped
 //   led[15] heartbeat  ~1.5 Hz. if this is dark the clock or the bitstream
 //                      is wrong, which is worth knowing before blaming the
 //                      cipher.
@@ -95,7 +95,7 @@ module aes_uart_top #(
     );
 
     // ---- bridge (axi master) ----
-    logic [5:0]  awaddr, araddr;
+    logic [6:0]  awaddr, araddr;
     logic [2:0]  awprot, arprot;
     logic        awvalid, awready, arvalid, arready;
     logic [31:0] wdata, rdata;

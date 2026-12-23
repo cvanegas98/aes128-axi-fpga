@@ -11,6 +11,8 @@ Writes into vectors/:
   aesavs_kat.txt         - every AES-128 ECB encrypt vector from the NIST AESAVS
                            known answer files in vectors/nist/ (GFSbox, KeySbox,
                            VarKey, VarTxt - 284 vectors)
+  ctr.txt                - CTR mode messages: the NIST SP 800-38A and RFC 3686
+                           examples, one that wraps the counter, then random ones
 
 Vector file format is one vector per line, three 32-digit hex values:
   <key> <plaintext> <ciphertext>
@@ -23,6 +25,9 @@ roundstep.txt is four 32-digit hex values per line:
 each transform applied to the same input state independently, so one file
 covers all three module testbenches.
 
+ctr.txt is one block per line, <new> <key> <counter> <in> <out>. new is 1 on the
+first block of a message, that's when the tb loads the key and the counter.
+
 usage: python gen_vectors.py [-n N] [--seed S]
 """
 
@@ -31,11 +36,27 @@ import random
 import re
 from pathlib import Path
 
-from aes_ref import SBOX, encrypt_block, expand_key, mix_columns, shift_rows, sub_bytes
+from aes_ref import SBOX, ctr_crypt, encrypt_block, expand_key, mix_columns, shift_rows, sub_bytes
 
 FIPS_KEY = "2b7e151628aed2a6abf7158809cf4f3c"
 FIPS_PT = "3243f6a8885a308d313198a2e0370734"
 FIPS_CT = "3925841d02dc09fbdc118597196a0b32"
+
+# CTR examples from the standards: key, first counter block, plaintext, ciphertext
+CTR_KATS = [
+    # NIST SP 800-38A, F.5.1
+    ("2b7e151628aed2a6abf7158809cf4f3c", "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+     "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
+     "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+     "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff"
+     "5ae4df3edbd5d35e5b4f09020db03eab1e031dda2fbe03d1792170a0f3009cee"),
+    # RFC 3686, test vectors 1 and 2
+    ("ae6852f8121067cc4bf7a5765577f39e", "00000030000000000000000000000001",
+     "53696e676c6520626c6f636b206d7367", "e4095d4fb7a7b3792d6175a3261311b8"),
+    ("7e24067817fae0d743d6ce1f32539163", "006cb6dbc0543b59da48d90b00000001",
+     "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+     "5104a106168a72d9790d41ee8edad388eb2e1efc46da57c8fce630df9141be28"),
+]
 
 # vectors/ dir next to model/
 VECTORS_DIR = Path(__file__).resolve().parent.parent / "vectors"
@@ -65,6 +86,18 @@ def read_aesavs(path):
 def vector_line(key, pt):
     ct = encrypt_block(key, pt)  # encrypt_block asserts against pycryptodome
     return f"{key.hex()} {pt.hex()} {ct.hex()}"
+
+
+def ctr_lines(key, ctr, data):
+    """the ctr.txt lines for one message"""
+    out = ctr_crypt(key, ctr, data)
+    count = int.from_bytes(ctr[12:], "big")
+    lines = []
+    for i in range(0, len(data), 16):
+        block = ctr[:12] + ((count + i // 16) % 2**32).to_bytes(4, "big")
+        lines.append(f"{int(i == 0)} {key.hex()} {block.hex()} "
+                     f"{data[i:i + 16].hex()} {out[i:i + 16].hex()}")
+    return lines
 
 
 def main():
@@ -134,6 +167,20 @@ def main():
                           f"{bytes(shift_rows(s)).hex()} {bytes(mix_columns(s)).hex()}")
     (VECTORS_DIR / "roundstep.txt").write_text("\n".join(step_lines) + "\n")
     print("wrote roundstep.txt")
+
+    # CTR mode. the standards' own examples first and the model has to match them
+    lines = []
+    for key, ctr, pt, ct in CTR_KATS:
+        key, ctr, pt = bytes.fromhex(key), bytes.fromhex(ctr), bytes.fromhex(pt)
+        assert ctr_crypt(key, ctr, pt).hex() == ct
+        lines += ctr_lines(key, ctr, pt)
+    # the counter wraps in the middle of this one. the nonce is all ones, so if the
+    # carry ever leaked into it every bit would flip
+    lines += ctr_lines(rng.randbytes(16), bytes.fromhex("ff" * 15 + "fe"), rng.randbytes(64))
+    for _ in range(20):
+        lines += ctr_lines(rng.randbytes(16), rng.randbytes(16), rng.randbytes(16 * rng.randint(1, 8)))
+    (VECTORS_DIR / "ctr.txt").write_text("\n".join(lines) + "\n")
+    print(f"wrote ctr.txt ({len(lines)} blocks)")
 
 
 if __name__ == "__main__":

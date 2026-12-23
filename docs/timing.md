@@ -129,6 +129,21 @@ About 150 LUTs, and 185.2 MHz still passes. The 5.4 ns slack going up isn't
 the wipe making it faster, that's just run to run variance. I didn't rerun
 5.0 ns with the wipe in.
 
+## what CTR mode cost
+
+|               | before | with CTR mode |
+|---------------|-------:|--------------:|
+| LUT           | 2017   | 2305          |
+| FF            | 2606   | 2871          |
+| BRAM          | 1.5    | 1.5           |
+| WNS at 100 MHz| +2.462 | +2.115        |
+| WNS at 5.4 ns | +0.181 | +0.053        |
+
+256 of the 265 new flops are the counter and the copy of DIN. 185.2 MHz still
+passes and the slowest path is still the sbox in key_expand, not the counter.
+That's what the 32 bit counter was for, a 128 bit one has a carry chain four times
+as long. I didn't rerun 5.0 ns, it already failed before this.
+
 ## notes on the measurement, learned the hard way
 
 - Slack from a run that met timing understates what the design can do.
