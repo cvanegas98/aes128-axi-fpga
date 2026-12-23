@@ -19,6 +19,9 @@ vivado/aes128/
 # non project build output (recreate with vivado/build_bitstream.tcl)
 vivado/build/
 
+# scratch dir for vivado/run_all_tbs.tcl
+vivado/sim/
+
 # xsim run from the command line
 xsim.dir/
 *.pb

@@ -8,6 +8,8 @@
 //      since that's the case the AXI wrapper actually cares about. the first
 //      three lines of random_1000.txt share the all zero key (gen_vectors
 //      writes the edge cases as key x plaintext), so I reuse those.
+//   4. reset and key wipe on every cycle of an expansion and an encryption.
+//      nothing that could give the key away may be left in the flops
 // Plus a cycle count check on the latency.
 //
 // gui: set tb_aes_core as sim top and Run Simulation. or from the repo root:
@@ -22,7 +24,7 @@ module tb_aes_core;
 
     logic         clk = 0;
     logic         rst;
-    logic         key_load, start;
+    logic         key_load, start, wipe = 0;
     logic [127:0] key, plaintext, ciphertext;
     logic         key_ready, done, busy;
 
@@ -33,6 +35,7 @@ module tb_aes_core;
         .rst        (rst),
         .key_load   (key_load),
         .start      (start),
+        .wipe       (wipe),
         .key        (key),
         .plaintext  (plaintext),
         .ciphertext (ciphertext),
@@ -82,6 +85,20 @@ module tb_aes_core;
             errors++;
         end
         n++;
+    endtask
+
+    // looks straight at the flops, because the ports can't show this. a core
+    // that only dropped key_ready would look exactly the same from outside
+    task automatic check_wiped(input string what);
+        if (dut.state_reg !== 128'h0 || dut.u_key_expand.prev !== 128'h0 ||
+            dut.u_key_expand.round_keys !== 1408'h0) begin
+            $display("FAIL: %s left something behind", what);
+            errors++;
+        end
+        if (busy !== 1'b0 || done !== 1'b0 || key_ready !== 1'b0) begin
+            $display("FAIL: %s, busy=%b done=%b key_ready=%b", what, busy, done, key_ready);
+            errors++;
+        end
     endtask
 
     logic [127:0] vk, vpt, vct;
@@ -246,6 +263,41 @@ module tb_aes_core;
         load_key(128'h0);
         encrypt(reuse_pt[1], reuse_ct[1]);
         $display("PASS: reset mid operation recovers (encrypt and expand)");
+
+        // 6. wipe (and reset) on every single cycle, from the one where start
+        //    or key_load goes in to a few after it's finished. at each one:
+        //    nothing left behind, start does nothing, and the next key works
+        e0 = errors;
+        for (int use_rst = 0; use_rst < 2; use_rst++) begin
+            for (int enc = 0; enc < 2; enc++) begin
+                for (int t = 0; t < 14; t++) begin
+                    load_key(vk);
+                    plaintext <= vpt;
+                    @(posedge clk);
+                    for (int c = 0; c <= t; c++) begin
+                        start    <= (c == 0) && (enc == 1);
+                        key_load <= (c == 0) && (enc == 0);
+                        wipe     <= (c == t) && (use_rst == 0);
+                        rst      <= (c == t) && (use_rst == 1);
+                        @(posedge clk);
+                    end
+                    start <= 1'b0; key_load <= 1'b0; wipe <= 1'b0; rst <= 1'b0;
+                    #1;
+                    check_wiped($sformatf("wipe on cycle %0d (encrypting=%0d, with reset=%0d)",
+                                          t, enc, use_rst));
+                    @(posedge clk);
+                    start <= 1'b1;
+                    @(posedge clk);
+                    start <= 1'b0;
+                    repeat (14) @(posedge clk);
+                    check_wiped("start after a wipe");
+                end
+            end
+        end
+        load_key(vk);
+        encrypt(vpt, vct);
+        if (errors == e0)
+            $display("PASS: wipe and reset clear the key on every cycle");
 
         if (errors == 0)
             $display("PASS: aes_core matches the model on all %0d blocks", n);

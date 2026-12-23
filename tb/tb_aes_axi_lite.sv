@@ -214,12 +214,18 @@ module tb_aes_axi_lite;
     endgroup
 
     covergroup cg_ctrl @(posedge clk iff (aresetn && awvalid && awready && awaddr[5:2] == 0));
-        cp_bits: coverpoint wdata[2:0] {
-            bins clear    = {3'b000};
-            bins key_load = {3'b001};
-            bins start_only = {3'b010};
-            bins both     = {3'b011};     // KEY_LOAD has to win
-            bins irq_en   = {3'b100};
+        cp_bits: coverpoint wdata[3:0] {
+            bins clear    = {4'b0000};
+            bins key_load = {4'b0001};
+            bins start_only = {4'b0010};
+            bins both     = {4'b0011};     // KEY_LOAD has to win
+            bins irq_en   = {4'b0100};
+            bins wipe     = {4'b1000};
+            bins wipe_all = {4'b1011};     // KEY_WIPE has to win
+        }
+        cp_wipe: coverpoint {wdata[3] & wstrb[0], dut.busy} {
+            bins idle = {2'b10};
+            bins busy = {2'b11};          // the one bit that isn't ignored
         }
         cp_busy: coverpoint dut.busy {
             bins idle = {1'b0};
@@ -437,6 +443,27 @@ module tb_aes_axi_lite;
         n++;
     endtask
 
+    // everything KEY_WIPE promises to clear. the key can't be read over the bus,
+    // so this has to look at the flops themselves
+    task automatic check_wiped(input string what);
+        logic [127:0] ct;
+        if ({dut.key_w[0], dut.key_w[1], dut.key_w[2], dut.key_w[3]} !== 128'h0 ||
+            dut.u_aes_core.u_key_expand.round_keys !== 1408'h0 ||
+            dut.u_aes_core.u_key_expand.prev !== 128'h0 ||
+            dut.u_aes_core.state_reg !== 128'h0) begin
+            $display("FAIL: %s left something behind", what);
+            errors++;
+        end
+        check_reg(R_STATUS, 32'h0, {"STATUS after ", what});
+        for (int i = 0; i < 4; i++)
+            check_reg(R_DIN0 + 6'(4*i), 32'h0, {"DIN after ", what});
+        read_dout(ct);
+        if (ct !== 128'h0) begin
+            $display("FAIL: DOUT after %s = %032x, expected 0", what, ct);
+            errors++;
+        end
+    endtask
+
     // ---- vector file ----
 
     function automatic int open_vec(input string name);
@@ -526,10 +553,13 @@ module tb_aes_axi_lite;
             $display("PASS: KEY regs write only, byte enables land in the key");
 
         // 4c. a CTRL write with the bottom byte not enabled has to do nothing.
-        //     all three bits are set in it, so a wrapper that forgot to check
-        //     wstrb[0] goes off and expands the key again (KEY_READY drops
-        //     and stays down longer than the read takes) and turns IRQ_EN on
+        //     every bit is set in it, so a wrapper that forgot to check
+        //     wstrb[0] wipes the key and turns IRQ_EN on. then again without
+        //     the wipe bit, where it would expand the key again (KEY_READY
+        //     drops and stays down longer than the read takes)
         e0 = errors;
+        axi_write(R_CTRL, 32'hf, 4'b1110);
+        check_reg(R_STATUS, 32'h5, "STATUS after CTRL write without byte 0");
         axi_write(R_CTRL, 32'h7, 4'b1110);
         check_reg(R_STATUS, 32'h5, "STATUS after CTRL write without byte 0");
         check_reg(R_CTRL, 32'h0, "IRQ_EN after CTRL write without byte 0");
@@ -883,6 +913,36 @@ module tb_aes_axi_lite;
         rand_delays = 0;
         if (errors == e0)
             $display("PASS: %0d vectors with randomized skew/stalls", nline);
+
+        // 19. KEY_WIPE. first with nothing going on, then landing at different
+        //     points of an expansion and an encryption, some of them with
+        //     KEY_LOAD and START set in the same write (the wipe has to win).
+        //     tb_aes_core does it on every single cycle, this is about the
+        //     wrapper
+        e0 = errors;
+        load_key(vk);
+        encrypt(vpt, vct);
+        axi_write(R_CTRL, 32'h8);
+        @(posedge clk);          // the flops clear on the same edge the response is taken
+        check_wiped("a wipe");
+        for (int i = 0; i < 24; i++) begin
+            load_key(vk);
+            encrypt(vpt, vct);                       // so DOUT holds something
+            axi_write(R_CTRL, i < 12 ? 32'h1 : 32'h2);
+            repeat (i % 12) @(posedge clk);
+            axi_write(R_CTRL, i[0] ? 32'hb : 32'h8);
+            repeat (20) @(posedge clk);              // anything still running would finish
+            check_wiped($sformatf("wipe number %0d", i));
+        end
+        // no key any more, so START does nothing
+        axi_write(R_CTRL, 32'h2);
+        repeat (20) @(posedge clk);
+        check_reg(R_STATUS, 32'h0, "STATUS after START on a wiped key");
+        // and it takes a new key like nothing happened
+        load_key(vk);
+        encrypt(vpt, vct);
+        if (errors == e0)
+            $display("PASS: KEY_WIPE leaves nothing behind, idle or busy");
 
         check_coverage();
 

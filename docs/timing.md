@@ -112,6 +112,23 @@ does that when there's time to spare, like the 100 MHz board build. From 5.8 ns
 down they're back in LUTs, because a block RAM is slower to read. The 16
 sboxes in the encrypt path are always LUTs.
 
+## what the key wipe cost
+
+The wipe gives every key and state flop one more way to be cleared, so I
+reran the board build and the 5.4 ns point with it in:
+
+|               | before | with the wipe |
+|---------------|-------:|--------------:|
+| LUT           | 1863   | 2017          |
+| FF            | 2602   | 2606          |
+| BRAM          | 1.5    | 1.5           |
+| WNS at 100 MHz| +2.516 | +2.462        |
+| WNS at 5.4 ns | +0.113 | +0.181        |
+
+About 150 LUTs, and 185.2 MHz still passes. The 5.4 ns slack going up isn't
+the wipe making it faster, that's just run to run variance. I didn't rerun
+5.0 ns with the wipe in.
+
 ## notes on the measurement, learned the hard way
 
 - Slack from a run that met timing understates what the design can do.

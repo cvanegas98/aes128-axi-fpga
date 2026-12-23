@@ -13,6 +13,10 @@
 // pulse start with the key held valid -> 10 cycles later done goes high and
 // round_keys[0..10] are ready. done stays high until the next start/reset.
 //
+// reset also zeros the round keys and prev. nothing would use them after a
+// reset, but they'd still be sitting in the flops. aes_core uses this same
+// reset for a key wipe.
+//
 // each cycle computes one round key from the previous one:
 //   w4i   = w4(i-1) ^ (subword(rotword(w4i-1)) ^ rcon)
 //   w4i+1 = w4(i-1)+1 ^ w4i     ... and so on (words chain)
@@ -61,6 +65,8 @@ module key_expand (
             busy <= 1'b0;
             done <= 1'b0;
             rnd  <= 4'd0;
+            prev       <= 128'h0;
+            round_keys <= '0;
         end else if (start) begin
             round_keys[0] <= key;   // round key 0 is just the cipher key
             prev <= key;

@@ -473,3 +473,18 @@ Phase 4 - timing + writeup
   (5.0 ns fails), 1863 lut / 2602 ff / 1.5 bram, WNS +2.516 at
   100 MHz, all 284 NIST vectors pass on the board. also a CTRL write with byte 0 not
   enabled is tested now, removing that check used to pass every tb.
+- 12/23: key wipe. CTRL bit 3 (KEY_WIPE), and 'Z' over serial. it zeros KEY0-3,
+  the 11 round keys, prev, the AES state, DIN and DOUT, and works mid block.
+  while I was listing every place the key sits I found two leftovers:
+  - reset didn't clear the round keys. KEY_READY dropped so nothing could use
+    them, but they stayed in the flops until the next key. reset clears them now.
+  - the uart bridge kept its 16 byte buffer after loading the key. it's zeroed
+    as soon as the last word is written.
+  tbs check the flops directly, on every cycle of a key load and a block. also
+  dumped every signal of the board sim after a 'Z' and searched it for any 32 bit
+  word of the key, the round keys or the plaintext: 0 left. 19 of 19 planted bugs
+  caught. also added vivado/run_all_tbs.tcl so xsim is one command.
+  ran it for real the same day: xsim 11/11, 2017 LUT / 2606 FF / 1.5 BRAM, WNS
+  +2.462 at 100 MHz, and 5.4 ns still met (+0.181) so Fmax stays at 185.2 MHz.
+  on the board all 284 NIST vectors pass, and after a 'Z' the key is gone and
+  the next key works like normal.

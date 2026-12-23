@@ -716,7 +716,50 @@ module tb_uart_axi_bridge;
         if (errors == e0)
             $display("PASS: ladder + %0d vectors with all five channels stalled", nline);
 
-        // 14. nothing should ever have complained about a response
+        // 14. 'Z' wipes the key, and the bridge can't hang on to its own copy.
+        //     before the 'Z' too: once the key has been written to the wrapper
+        //     there's no reason for the bridge to still have it
+        e0 = errors;
+        for (int slow = 0; slow < 2; slow++) begin
+            stall_max = slow ? 4 : 0;
+            do_key(vk);
+            if (dut.abuf !== 128'h0 || dut.bus_wdata !== 32'h1 || wdata !== 32'h1) begin
+                $display("FAIL: the bridge still has the key after loading it");
+                errors++;
+            end
+            do_encrypt(vpt, vct, "before the wipe");
+            base = sent_n;
+            send_byte(8'h5a);       // 'Z'
+            repeat (200) @(posedge clk);
+            if (status_o !== 8'h00) begin
+                $display("FAIL: leds show %02x after 'Z', expected 00", status_o);
+                errors++;
+            end
+            if (sent_n != base) begin
+                $display("FAIL: 'Z' answered with %0d bytes, it's supposed to be silent", sent_n - base);
+                errors++;
+            end
+            do_status(s);
+            if (s !== 8'h00) begin
+                $display("FAIL: STATUS after 'Z' = %02x, expected 00", s);
+                errors++;
+            end
+            base = sent_n;
+            send_byte(8'h45);       // 'E' has no key to use now
+            send_block(vpt);
+            repeat (400) @(posedge clk);
+            if (sent_n != base) begin
+                $display("FAIL: 'E' after 'Z' sent %0d bytes back", sent_n - base);
+                errors++;
+            end
+        end
+        stall_max = 0;
+        do_key(vk);
+        do_encrypt(vpt, vct, "new key after 'Z'");
+        if (errors == e0)
+            $display("PASS: 'Z' wipes the key, 'E' is refused until the next 'K'");
+
+        // 15. nothing should ever have complained about a response
         if (resp_err !== 1'b0) begin
             $display("FAIL: resp_err latched, the slave answered something other than OKAY");
             errors++;
