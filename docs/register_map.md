@@ -18,7 +18,7 @@ there's no privileged or secure distinction in this core.
 
 | offset | name    | access | what it does           |
 |--------|---------|--------|------------------------|
-| 0x00   | CTRL    | rw     | kick off key expand / encrypt |
+| 0x00   | CTRL    | rw     | kick off key expand / encrypt, wipe the key |
 | 0x04   | STATUS  | ro     | key ready, busy, done  |
 | 0x08   | KEY0    | wo     | key[127:96]            |
 | 0x0C   | KEY1    | wo     | key[95:64]             |
@@ -40,10 +40,11 @@ there's no privileged or secure distinction in this core.
 | 0    | KEY_LOAD | w1p    | expand the key currently in KEY0-3 |
 | 1    | START    | w1p    | encrypt DIN0-3 with the loaded key |
 | 2    | IRQ_EN   | rw     | let DONE drive the irq output |
-| 31:3 | -        | ro     | reads 0 |
+| 3    | KEY_WIPE | w1p    | zero the key and everything made from it |
+| 31:4 | -        | ro     | reads 0 |
 
 w1p means write 1 to pulse: the wrapper turns the write into a one cycle
-pulse on aes_core's key_load / start and the bit reads back 0. Writing 0 does
+pulse on aes_core's key_load / start / wipe and the bit reads back 0. Writing 0 does
 nothing. I did it this way so software doesn't have to write the bit high and
 then low again, which would be two AXI transactions and a race with done.
 
@@ -54,6 +55,29 @@ out, the write is dropped - software is supposed to poll STATUS first.
 If both bits are set in the same write, KEY_LOAD wins and START is dropped
 (aes_core can't do both at once and key expansion is the one that has to
 happen first anyway).
+
+## Wiping the key
+
+KEY_WIPE is the one bit that also works while BUSY, and it wins over KEY_LOAD and
+START. If you want the key gone, waiting for a block to finish is the wrong
+answer. What it zeros:
+
+- KEY0-3
+- all 11 round keys, and the extra copy of the last one in key_expand. any single
+  round key is enough to work backwards to the real key, so they all have to go
+- the AES state in the core. right after round 0 it's plaintext ^ key
+- DIN and DOUT. they aren't the key, but this way a wiped core reads the same as
+  one that just came out of reset
+
+It's done by the time the write response comes back. STATUS reads 0 after, so
+START is ignored until there's a new key. If it lands in the middle of a block,
+that block never finishes and DONE never comes, so don't sit there polling for it.
+
+A reset clears all of the same things. It didn't use to: KEY_READY went away but
+the round keys were still in the flops.
+
+This is about not leaving the key in the registers. It does nothing about someone
+measuring power while the key is in use.
 
 ## STATUS (0x04)
 
@@ -134,6 +158,8 @@ endian and it would be easy to end up mirrored.
         write CTRL.START
         poll STATUS until DONE   (or wait for the irq)
         read DOUT0-3
+
+When you're done with the key, write CTRL.KEY_WIPE.
 
 The key only gets expanded once. That's the whole reason aes_core has separate
 key_load and start.

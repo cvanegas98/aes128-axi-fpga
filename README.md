@@ -21,7 +21,7 @@ FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 | verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, 1000 random vectors from a python model |
 | verification | self checking tb per module, AXI protocol assertions, randomized bus skew/stall soak, functional coverage, every tb mutation tested |
 | on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures |
-| security | key registers are write only, the key never comes back out over the bus |
+| security | key registers are write only, so the key never comes back out over the bus. a wipe command (or a reset) zeros the key, every round key and the AES state, even in the middle of a block |
 
 Vivado 2019.2, part xc7a35tcpg236-1 (the Basys 3 Artix-7). No IP cores
 anywhere, on purpose - nothing to regenerate or version-match, the whole
@@ -34,7 +34,7 @@ log of how it got built, including the wrong turns.
 ## what it is
 
     RsRx -> uart_rx ---> uart_axi_bridge ----------> aes_axi_lite -> aes_core
-    RsTx <- uart_tx <--/  (K/E/S protocol,  AXI4-Lite  (14 regs,      (fsm +
+    RsTx <- uart_tx <--/  (K/E/S/Z protocol, AXI4-Lite  (14 regs,      (fsm +
                            axi master)                  irq)           key_expand
                                                                        + sbox +
                                                                        round fn)
@@ -47,8 +47,8 @@ each - that is the reason key_load and start are separate controls instead
 of one.
 
 aes_axi_lite wraps it in 14 registers in a 64 byte aperture. The bridge
-speaks three commands over serial ('K' + 16 bytes loads a key, 'E' + 16
-bytes encrypts and answers with 16, 'S' reads status) and drives the wrapper
+speaks four commands over serial ('K' + 16 bytes loads a key, 'E' + 16
+bytes encrypts and answers with 16, 'S' reads status, 'Z' wipes the key) and drives the wrapper
 as a real AXI master - it is the register map's "how software drives it"
 sequence built in hardware. The board top adds a reset synchronizer, a
 heartbeat led, and sticky error leds, because when the serial link is what
@@ -58,7 +58,7 @@ broke, leds are the only output left.
 
 | offset    | name   | access | what it does                       |
 |-----------|--------|--------|------------------------------------|
-| 0x00      | CTRL   | rw     | KEY_LOAD / START (write 1 to pulse), IRQ_EN |
+| 0x00      | CTRL   | rw     | KEY_LOAD / START / KEY_WIPE (write 1 to pulse), IRQ_EN |
 | 0x04      | STATUS | ro     | KEY_READY, BUSY, DONE              |
 | 0x08-0x14 | KEY0-3 | wo     | key, msb word first - reads 0, the key never comes back out |
 | 0x18-0x24 | DIN0-3 | rw     | plaintext, msb word first          |
@@ -69,7 +69,8 @@ Details, edge cases, and the word order convention are in
 docs/register_map.md - it was written before the RTL and the RTL was built
 to it. The short version of the contract: load a key once, then per block
 write DIN, pulse START, poll DONE, read DOUT. START is dropped if no key is
-loaded; both ctrl bits together means KEY_LOAD wins.
+loaded; both ctrl bits together means KEY_LOAD wins. KEY_WIPE beats both and
+works at any time.
 
 ## how it's verified
 
@@ -107,6 +108,13 @@ written BFM, but the protocol assertions watching the wires are written
 from IHI 0022 A3.2, not from what my BFM happens to do, and the UART bridge
 is a second, independently written AXI master run against the same slave
 under the same assertions.
+
+The key wipe is checked at the flops, not at the ports. A core that only
+dropped KEY_READY would look exactly the same over the bus, so the tbs read the
+registers directly: tb_aes_core wipes on every single cycle of a key load and
+of an encryption, and tb_aes_uart_top sends 'Z' and goes through everything that
+ever held the key, down to the serial receiver. All 19 bugs I planted in it were
+caught, like leaving just one round key behind.
 
 Coverage is measured, not assumed. tb_aes_axi_lite has covergroups on the
 bus: every register region written and read (including writes to read only
@@ -205,7 +213,11 @@ optimization step away.
 
 ## same thing without the gui
 
-sims, from the repo root (each tb header has its exact compile line):
+every testbench in xsim, with one PASS or FAIL line for each:
+
+    vivado -mode batch -source vivado/run_all_tbs.tcl
+
+or one at a time, from the repo root (each tb header has its exact compile line):
 
     xvlog -sv rtl/*.sv rtl/axi/*.sv rtl/uart/*.sv tb/tb_aes_uart_top.sv
     xelab tb_aes_uart_top -s top_sim

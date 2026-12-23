@@ -2,17 +2,21 @@
 """Drives the board over serial and checks what comes back.
 
 I wrote this to run the bring-up ladder without typing hex into a terminal.
-It speaks the same three commands the bridge does:
+It speaks the same four commands the bridge does:
 
     K + 16 bytes    load a key (no reply)
     E + 16 bytes    encrypt, 16 bytes come back
     S               one status byte comes back
+    Z               wipe the key (no reply)
 
 Bytes go out most significant first, same as everywhere else in this project.
 
     python host/board_kat.py COM4              the ladder, A through E
     python host/board_kat.py COM4 --vectors 50 then 50 lines of random_1000
     python host/board_kat.py COM4 --nist       then all 284 NIST AESAVS vectors
+
+Every run ends with the key wipe: load a key, wipe it, and the board has to say
+it has no key and refuse to encrypt until it gets a new one.
 
 The ladder is in this order on purpose. In step A every input word is
 identical, so word order cannot matter - if A fails it is the build, the
@@ -150,6 +154,35 @@ def run_vectors(port, path, limit):
     return fails
 
 
+def run_wipe(port):
+    """The serial port can't see inside the chip, the testbenches check that the
+    registers really are zero. This checks that the board acts like it."""
+    _, key, pt, want = LADDER[-1]
+    load_key(port, key)
+    if encrypt(port, pt) != want:
+        print("wipe: encryption was already wrong before it  FAIL")
+        return 1
+
+    port.write(b"Z")
+    st = status(port)
+    print("%-28s %s (STATUS 0x%02x)" % ("wipe  no key left", "ok" if st == 0 else "FAIL", st))
+    if st != 0:
+        return 1
+
+    # nothing should come back, so this waits out the read timeout
+    port.write(b"E" + bytes.fromhex(pt))
+    extra = port.read(16)
+    print("%-28s %s" % ("wipe  encrypt refused", "ok" if not extra else "FAIL, got " + extra.hex()))
+    if extra:
+        return 1
+
+    load_key(port, key)
+    ok = encrypt(port, pt) == want
+    port.write(b"Z")                    # don't leave a key on the board
+    print("%-28s %s" % ("wipe  new key works", "ok" if ok else "FAIL"))
+    return 0 if ok else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("port", help="serial port, e.g. COM4 or /dev/ttyUSB1")
@@ -179,6 +212,8 @@ def main():
             fails += run_vectors(port, nist, 10**9)
         if fails == 0 and args.vectors:
             fails += run_vectors(port, vec, args.vectors)
+        if fails == 0:
+            fails += run_wipe(port)
 
     if fails:
         print("FAILED")
