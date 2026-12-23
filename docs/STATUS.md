@@ -488,3 +488,9 @@ Phase 4 - timing + writeup
   +2.462 at 100 MHz, and 5.4 ns still met (+0.181) so Fmax stays at 185.2 MHz.
   on the board all 284 NIST vectors pass, and after a 'Z' the key is gone and
   the next key works like normal.
+- 12/23: put the proof in the repo. block diagram, a waveform drawn straight from
+  the sim (tb_aes_axi_lite +wave, then scripts/plot_wave.py), and the vivado
+  reports. no rtl changes. first version of the waveform had every bus read one
+  clock too short. verilator can write a signal's change ahead of the clock edge
+  that caused it, so the script now uses the values from the end of the previous
+  time step instead of trusting the order in the file.
