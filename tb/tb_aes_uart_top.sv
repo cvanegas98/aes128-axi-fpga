@@ -167,6 +167,28 @@ module tb_aes_uart_top;
         n++;
     endtask
 
+    task automatic do_nonce(input logic [127:0] c);
+        tx_frame(8'h4e);                 // 'N'
+        tx_block(c);
+        #(BIT_NS * 20);                  // silent, like 'K'
+    endtask
+
+    task automatic do_ctr(input logic [127:0] din, input logic [127:0] exp,
+                          input string what);
+        int           base;
+        logic [127:0] got_ct;
+        base = got_n;
+        tx_frame(8'h43);                 // 'C'
+        tx_block(din);
+        wait_until(base + 16);
+        collect(base, got_ct);
+        if (got_ct !== exp) begin
+            $display("FAIL: %s din=%032x -> %032x, expected %032x", what, din, got_ct, exp);
+            errors++;
+        end
+        n++;
+    endtask
+
     task automatic do_status(output logic [7:0] s);
         int base;
         base = got_n;
@@ -195,9 +217,10 @@ module tb_aes_uart_top;
     localparam logic [127:0] CT_C = 128'hc6a13b37878f5b826f4f8162a1c8d879;
     localparam logic [127:0] CT_D = 128'h0a940bb5416ef045f1c39458c653ea5a;
 
-    logic [127:0] vk, vpt, vct, ct;
+    logic [127:0] vk, vctr, vpt, vct, ct;
+    logic [127:0] m_in [0:3], m_out [0:3];
     logic [7:0]   s;
-    int           fd, e0, base, nline;
+    int           fd, e0, base, nline, first;
 
     initial begin
         btnC = 1'b1;
@@ -433,6 +456,7 @@ module tb_aes_uart_top;
         vpt = 128'h3243f6a8885a308d313198a2e0370734;
         vct = 128'h3925841d02dc09fbdc118597196a0b32;
         do_key(vk);
+        do_nonce(~128'h0);
         do_encrypt(vpt, vct, "before the wipe");
         if (led[0] !== 1'b1) begin
             $display("FAIL: key ready led is off with a key loaded");
@@ -448,6 +472,7 @@ module tb_aes_uart_top;
             dut.u_axi.u_aes_core.u_key_expand.round_keys !== 1408'h0 ||
             dut.u_axi.u_aes_core.u_key_expand.prev !== 128'h0 ||
             dut.u_axi.u_aes_core.state_reg !== 128'h0 ||
+            {dut.u_axi.ctr_w[0], dut.u_axi.ctr_w[1], dut.u_axi.ctr_w[2], dut.u_axi.ctr_w[3]} !== 128'h0 ||
             dut.u_bridge.abuf !== 128'h0) begin
             $display("FAIL: some of the key is still there after 'Z'");
             errors++;
@@ -466,6 +491,28 @@ module tb_aes_uart_top;
         do_key(vk);
         do_encrypt(vpt, vct, "new key after 'Z'");
         if (errors == e0) $display("PASS: 'Z' over serial wipes the key off the whole chip");
+
+        // 18. NIST's CTR example (first 4 lines of ctr.txt) over serial, then feed
+        //     the answers back in with the same counter to decrypt it
+        e0 = errors;
+        fd = open_vec("ctr.txt");
+        for (int i = 0; i < 4; i++) begin
+            if ($fscanf(fd, "%d %h %h %h %h", first, vk, vctr, m_in[i], m_out[i]) != 5) begin
+                $display("FAIL: bad ctr.txt");
+                $finish;
+            end
+            if (first == 1) begin
+                do_key(vk);
+                do_nonce(vctr);
+                ct = vctr;               // keep the starting counter
+            end
+            do_ctr(m_in[i], m_out[i], "CTR encrypt");
+        end
+        $fclose(fd);
+        do_nonce(ct);
+        for (int i = 0; i < 4; i++)
+            do_ctr(m_out[i], m_in[i], "CTR decrypt");
+        if (errors == e0) $display("PASS: CTR message over serial, encrypted and decrypted");
 
         if (got_stopbad) begin
             $display("FAIL: the board sent a frame with a bad stop bit");
