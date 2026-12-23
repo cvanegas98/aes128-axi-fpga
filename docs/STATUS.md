@@ -494,3 +494,9 @@ Phase 4 - timing + writeup
   clock too short. verilator can write a signal's change ahead of the clock edge
   that caused it, so the script now uses the values from the end of the previous
   time step instead of trusting the order in the file.
+- 12/23: lint. verilator with every warning on had 13 for the rtl. 7 were array
+  and slice indexes in aes_axi_lite wider than they need to be, fixed with a 2 bit
+  cast. the other 6 are signals that are unused on purpose, listed in
+  sim/lint.vlt with the reason. CI fails on any new one. the casts don't change
+  the logic, yosys proved the old and new aes_axi_lite equivalent, so the board
+  numbers still count.

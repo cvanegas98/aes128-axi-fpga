@@ -217,11 +217,11 @@ module aes_axi_lite #(
                                 end
                             end
                         end else if (wr_word >= A_KEY0 && wr_word < A_KEY0 + 4) begin
-                            key_w[wr_word - A_KEY0] <=
-                                wr_bytes(key_w[wr_word - A_KEY0], s_axi_wdata, s_axi_wstrb);
+                            key_w[2'(wr_word - A_KEY0)] <=
+                                wr_bytes(key_w[2'(wr_word - A_KEY0)], s_axi_wdata, s_axi_wstrb);
                         end else if (wr_word >= A_DIN0 && wr_word < A_DIN0 + 4) begin
-                            din_w[wr_word - A_DIN0] <=
-                                wr_bytes(din_w[wr_word - A_DIN0], s_axi_wdata, s_axi_wstrb);
+                            din_w[2'(wr_word - A_DIN0)] <=
+                                wr_bytes(din_w[2'(wr_word - A_DIN0)], s_axi_wdata, s_axi_wstrb);
                         end
                         // status, dout and the holes: accepted, ignored
                     end
@@ -262,9 +262,9 @@ module aes_axi_lite #(
         else if (rd_word == A_STATUS)
             rd_data = {29'h0, done, busy, key_ready};
         else if (rd_word >= A_DIN0 && rd_word < A_DIN0 + 4)
-            rd_data = din_w[rd_word - A_DIN0];
+            rd_data = din_w[2'(rd_word - A_DIN0)];
         else if (rd_word >= A_DOUT0 && rd_word < A_DOUT0 + 4)
-            rd_data = dout_r[127 - 32*(rd_word - A_DOUT0) -: 32];
+            rd_data = dout_r[127 - 32*2'(rd_word - A_DOUT0) -: 32];
     end
 
     always_ff @(posedge s_axi_aclk) begin
