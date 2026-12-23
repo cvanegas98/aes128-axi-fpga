@@ -17,7 +17,7 @@ FIPS-197 and pycryptodome, and the testbenches were mutation tested.
 | core throughput | 128 bits per 11 cycles: 1.16 Gb/s at the board's 100 MHz, 2.15 Gb/s at the measured 185.2 MHz Fmax |
 | over the AXI bus | 39 cycles per block with a simple one-transaction-at-a-time master: 0.33 Gb/s at 100 MHz |
 | latency | 10 cycles start to done |
-| area | 1863 LUT (9.0% of the part), 2602 FF (6.3%), 1.5 BRAM, 0 DSP |
+| area | 2017 LUT (9.7% of the part), 2606 FF (6.3%), 1.5 BRAM, 0 DSP |
 | verified against | all 284 NIST AESAVS AES-128 known answer vectors, the FIPS-197 vector, 1000 random vectors from a python model |
 | verification | self checking tb per module, AXI protocol assertions, randomized bus skew/stall soak, functional coverage, every tb mutation tested |
 | on hardware | bring-up ladder + all 284 NIST vectors + all 1000 random vectors over serial, 0 failures |
@@ -154,7 +154,7 @@ gui-built bitstream.
 
 ## numbers
 
-Post route on the xc7a35t-1: 1863 LUT (9.0% of the part), 2602 FF (6.3%), 1.5
+Post route on the xc7a35t-1: 2017 LUT (9.7% of the part), 2606 FF (6.3%), 1.5
 BRAM (the four key expansion sboxes), zero DSP. 11 cycles per block, 10 cycles start-to-done latency, key
 expansion ~11 cycles once per key. That is 128 bits every 110 ns, 1.16 Gb/s
 of core throughput at 100 MHz (2.15 Gb/s at 185.2 MHz).
@@ -170,7 +170,7 @@ by the 115200 baud serial link long before the core, about 2.9 ms of
 serial time per block (33 bytes at 10 bits each) against 0.11 us of
 encryption.
 
-Timing closes at the board's 100 MHz with 2.5 ns to spare (WNS +2.516 ns).
+Timing closes at the board's 100 MHz with 2.5 ns to spare (WNS +2.462 ns).
 To see how fast it can really go, vivado/fmax_sweep.tcl tightens the clock and
 reruns the whole flow:
 

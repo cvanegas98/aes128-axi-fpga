@@ -484,3 +484,7 @@ Phase 4 - timing + writeup
   dumped every signal of the board sim after a 'Z' and searched it for any 32 bit
   word of the key, the round keys or the plaintext: 0 left. 19 of 19 planted bugs
   caught. also added vivado/run_all_tbs.tcl so xsim is one command.
+  ran it for real the same day: xsim 11/11, 2017 LUT / 2606 FF / 1.5 BRAM, WNS
+  +2.462 at 100 MHz, and 5.4 ns still met (+0.181) so Fmax stays at 185.2 MHz.
+  on the board all 284 NIST vectors pass, and after a 'Z' the key is gone and
+  the next key works like normal.
