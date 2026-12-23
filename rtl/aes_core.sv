@@ -15,6 +15,11 @@
 // start is ignored unless key_ready is high and the core is idle.
 // done stays high until the next start (same convention as key_expand).
 //
+// wipe zeros the round keys and the state, and works at any time. in the middle
+// of a block it just stops: the state has to go too, because right after round 0
+// it's plaintext ^ key. it does exactly what rst does, so a reset wipes the key
+// as well.
+//
 // the round is subbytes -> shiftrows -> mixcolumns -> addroundkey, except
 // round 10 skips mixcolumns (FIPS-197 5.1). addroundkey is just an xor so
 // it lives here instead of getting its own module.
@@ -26,6 +31,7 @@ module aes_core (
     input  logic         rst,
     input  logic         key_load,
     input  logic         start,
+    input  logic         wipe,
     input  logic [127:0] key,
     input  logic [127:0] plaintext,
     output logic [127:0] ciphertext,
@@ -40,6 +46,9 @@ module aes_core (
     logic [3:0]         rnd;         // which round key we're xoring in (1..10)
     logic [127:0]       state_reg;   // the AES state between rounds
 
+    logic clr;
+    assign clr = rst || wipe;
+
     // key expansion
     logic [10:0][127:0] round_keys;
     logic               ke_start, ke_done;
@@ -51,7 +60,7 @@ module aes_core (
 
     key_expand u_key_expand (
         .clk        (clk),
-        .rst        (rst),
+        .rst        (clr),
         .start      (ke_start),
         .key        (key),
         .round_keys (round_keys),
@@ -72,9 +81,10 @@ module aes_core (
     assign busy       = (cs != S_IDLE);
 
     always_ff @(posedge clk) begin
-        if (rst) begin
+        if (clr) begin
             cs        <= S_IDLE;
             rnd       <= 4'd0;
+            state_reg <= 128'h0;
             key_ready <= 1'b0;
             done      <= 1'b0;
         end else begin

@@ -27,6 +27,11 @@
 // and never comes out. The cost is that software can't check what it wrote,
 // which is what KEY_READY plus a known answer test is for.
 //
+// CTRL.KEY_WIPE zeros the key everywhere it's stored: KEY0-3, the round keys
+// and the AES state in the core. DIN and DOUT go too, so afterwards it's the same
+// as a fresh reset. It's the one CTRL bit that works while BUSY - if you want the
+// key gone you don't want to wait - and it wins over KEY_LOAD and START.
+//
 // awprot/arprot exist because AXI4-Lite requires them. The values are
 // ignored - there's no privileged/secure split in a core this small.
 
@@ -86,7 +91,7 @@ module aes_axi_lite #(
 
     // core hookup
     logic         rst;
-    logic         key_load, start;
+    logic         key_load, start, wipe;
     logic [127:0] key, plaintext, ciphertext;
     logic         key_ready, done, busy;
 
@@ -97,6 +102,7 @@ module aes_axi_lite #(
         .rst        (rst),
         .key_load   (key_load),
         .start      (start),
+        .wipe       (wipe),
         .key        (key),
         .plaintext  (plaintext),
         .ciphertext (ciphertext),
@@ -125,6 +131,9 @@ module aes_axi_lite #(
 
     always_ff @(posedge s_axi_aclk) begin
         if (!s_axi_aresetn) begin
+            dout_r <= 128'h0;
+            done_d <= 1'b0;
+        end else if (wipe) begin
             dout_r <= 128'h0;
             done_d <= 1'b0;
         end else begin
@@ -170,6 +179,7 @@ module aes_axi_lite #(
             wstate   <= W_IDLE;
             key_load <= 1'b0;
             start    <= 1'b0;
+            wipe     <= 1'b0;
             irq_en   <= 1'b0;
             for (int i = 0; i < 4; i++) begin
                 key_w[i] <= 32'h0;
@@ -179,6 +189,7 @@ module aes_axi_lite #(
             // default so these come out as one cycle pulses
             key_load <= 1'b0;
             start    <= 1'b0;
+            wipe     <= 1'b0;
 
             case (wstate)
                 W_IDLE: begin
@@ -190,9 +201,15 @@ module aes_axi_lite #(
                             // masks it off isn't writing ctrl at all
                             if (s_axi_wstrb[0]) begin
                                 irq_en <= s_axi_wdata[2];
-                                // both ignored while the core is working, and
-                                // key_load wins if software sets both
-                                if (!busy) begin
+                                // the other two are ignored while the core is
+                                // working, and key_load wins if software sets both
+                                if (s_axi_wdata[3]) begin
+                                    wipe <= 1'b1;
+                                    for (int i = 0; i < 4; i++) begin
+                                        key_w[i] <= 32'h0;
+                                        din_w[i] <= 32'h0;
+                                    end
+                                end else if (!busy) begin
                                     if (s_axi_wdata[0])
                                         key_load <= 1'b1;
                                     else if (s_axi_wdata[1] && key_ready)

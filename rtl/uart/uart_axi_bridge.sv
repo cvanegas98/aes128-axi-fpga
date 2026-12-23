@@ -1,13 +1,14 @@
 // UART command bridge - an AXI4-Lite MASTER that drives aes_axi_lite.
 //
 // This is the "how software drives it" section of docs/register_map.md built
-// in hardware. Three commands, byte oriented, MSB first like everything else
+// in hardware. Four commands, byte oriented, MSB first like everything else
 // in this project:
 //
 //   'K' + 16 bytes   write KEY0-3, pulse CTRL.KEY_LOAD, poll STATUS.KEY_READY
 //   'E' + 16 bytes   write DIN0-3, pulse CTRL.START, poll STATUS.DONE,
 //                    read DOUT0-3 and send the 16 ciphertext bytes back
 //   'S'              read STATUS, send the low byte back
+//   'Z'              pulse CTRL.KEY_WIPE, the key is gone from the whole chip
 //
 // The 16 bytes go in most significant first, same order as a hex string in
 // the vector files, so a byte stream out of a python script drops straight in
@@ -20,9 +21,9 @@
 // read just times out. Mutation testing is what turned that up - see the
 // note in docs/STATUS.md.
 //
-// Only 'E' and 'S' answer. 'K' is silent - the host either follows it with
+// Only 'E' and 'S' answer. 'K' and 'Z' are silent - the host either follows it with
 // 'S' or just sends the next 'E', because the whole key load finishes in far
-// less than one byte time. Anything that is not K/E/S gets thrown away and
+// less than one byte time. Anything that is not K/E/S/Z gets thrown away and
 // the bridge stays in C_CMD, so line noise or a half typed command cannot
 // wedge it - it resyncs on the next real command byte. That mattered more
 // to me than having an error response.
@@ -114,10 +115,12 @@ module uart_axi_bridge (
 
     localparam logic [31:0] CTRL_KEY_LOAD = 32'h1;
     localparam logic [31:0] CTRL_START    = 32'h2;
+    localparam logic [31:0] CTRL_KEY_WIPE = 32'h8;
 
     localparam logic [7:0] CMD_KEY    = 8'h4b;   // 'K'
     localparam logic [7:0] CMD_ENC    = 8'h45;   // 'E'
     localparam logic [7:0] CMD_STATUS = 8'h53;   // 'S'
+    localparam logic [7:0] CMD_WIPE   = 8'h5a;   // 'Z'
 
     // ---- bus engine ----
     //
@@ -248,6 +251,7 @@ module uart_axi_bridge (
 
     logic         is_key;       // this command is 'K' (vs 'E')
     logic         is_stat;      // this command is 'S'
+    logic         is_wipe;      // this command is 'Z'
     logic [127:0] abuf;         // the 16 bytes coming in
     logic [127:0] obuf;         // the bytes going back out
     logic [3:0]   argcnt;
@@ -260,6 +264,7 @@ module uart_axi_bridge (
             cs        <= C_CMD;
             is_key    <= 1'b0;
             is_stat   <= 1'b0;
+            is_wipe   <= 1'b0;
             abuf      <= 128'h0;
             obuf      <= 128'h0;
             argcnt    <= 4'd0;
@@ -288,7 +293,8 @@ module uart_axi_bridge (
             case (cs)
                 C_CMD: begin
                     if (rx_valid) begin
-                        argcnt <= 4'd0;
+                        argcnt  <= 4'd0;
+                        is_wipe <= 1'b0;
                         case (rx_data)
                             CMD_KEY: begin
                                 is_key  <= 1'b1;
@@ -306,6 +312,12 @@ module uart_axi_bridge (
                                 bus_addr <= R_STATUS;
                                 bus_req  <= 1'b1;
                                 cs       <= C_POLL_W;
+                            end
+                            CMD_WIPE: begin
+                                is_key  <= 1'b0;
+                                is_stat <= 1'b0;
+                                is_wipe <= 1'b1;
+                                cs      <= C_CTRL;
                             end
                             default: ;   // not a command, drop it and stay put
                         endcase
@@ -338,8 +350,10 @@ module uart_axi_bridge (
                     if (bus_done) begin
                         // 'K' goes straight to the pulse; 'E' has to make sure
                         // there is a key first, see C_CHK
-                        if (widx == 2'd3) cs <= is_key ? C_CTRL : C_CHK;
-                        else begin
+                        if (widx == 2'd3) begin
+                            cs   <= is_key ? C_CTRL : C_CHK;
+                            abuf <= 128'h0;   // don't keep a copy of the key
+                        end else begin
                             widx <= widx + 2'd1;
                             cs   <= C_WR;
                         end
@@ -380,7 +394,10 @@ module uart_axi_bridge (
                 C_CTRL: begin
                     bus_we    <= 1'b1;
                     bus_addr  <= R_CTRL;
-                    bus_wdata <= is_key ? CTRL_KEY_LOAD : CTRL_START;
+                    // this also writes over the last key word, which is still
+                    // sitting in bus_wdata and m_axi_wdata
+                    bus_wdata <= is_wipe ? CTRL_KEY_WIPE :
+                                 is_key  ? CTRL_KEY_LOAD : CTRL_START;
                     bus_req   <= 1'b1;
                     cs        <= C_CTRL_W;
                 end
@@ -405,6 +422,8 @@ module uart_axi_bridge (
                             tidx    <= 5'd0;
                             tx_last <= 5'd0;
                             cs      <= C_TX;
+                        end else if (is_wipe) begin
+                            cs <= C_CMD;                  // so is 'Z', this read is for the leds
                         end else if (is_key) begin
                             if (bus_rdata[ST_KEY_READY]) cs <= C_CMD;   // 'K' is silent
                             else                         cs <= C_POLL;

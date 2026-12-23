@@ -426,6 +426,47 @@ module tb_aes_uart_top;
             $display("PASS: CLKS_PER_BIT reaches both uart modules (board default %0d)",
                      CPB_REAL);
 
+        // 17. 'Z' over serial, then go through every register on the chip that
+        //     has ever held any of the key
+        e0 = errors;
+        vk  = 128'h2b7e151628aed2a6abf7158809cf4f3c;     // not key 0, that's no test
+        vpt = 128'h3243f6a8885a308d313198a2e0370734;
+        vct = 128'h3925841d02dc09fbdc118597196a0b32;
+        do_key(vk);
+        do_encrypt(vpt, vct, "before the wipe");
+        if (led[0] !== 1'b1) begin
+            $display("FAIL: key ready led is off with a key loaded");
+            errors++;
+        end
+        tx_frame(8'h5a);                 // 'Z'
+        #(BIT_NS * 20);
+        if (led[2:0] !== 3'b000) begin
+            $display("FAIL: status leds = %b after 'Z', expected 000", led[2:0]);
+            errors++;
+        end
+        if ({dut.u_axi.key_w[0], dut.u_axi.key_w[1], dut.u_axi.key_w[2], dut.u_axi.key_w[3]} !== 128'h0 ||
+            dut.u_axi.u_aes_core.u_key_expand.round_keys !== 1408'h0 ||
+            dut.u_axi.u_aes_core.u_key_expand.prev !== 128'h0 ||
+            dut.u_axi.u_aes_core.state_reg !== 128'h0 ||
+            dut.u_bridge.abuf !== 128'h0) begin
+            $display("FAIL: some of the key is still there after 'Z'");
+            errors++;
+        end
+        // these three get written over instead of zeroed
+        if (dut.u_rx.sh !== 8'h5a || dut.rx_data !== 8'h5a ||
+            dut.u_bridge.bus_wdata !== 32'h8 || dut.wdata !== 32'h8) begin
+            $display("FAIL: an old key byte is still on its way through");
+            errors++;
+        end
+        do_status(s);
+        if (s !== 8'h00) begin
+            $display("FAIL: STATUS after 'Z' = %02x, expected 00", s);
+            errors++;
+        end
+        do_key(vk);
+        do_encrypt(vpt, vct, "new key after 'Z'");
+        if (errors == e0) $display("PASS: 'Z' over serial wipes the key off the whole chip");
+
         if (got_stopbad) begin
             $display("FAIL: the board sent a frame with a bad stop bit");
             errors++;
