@@ -1,4 +1,4 @@
-"""AES-128 encrypt reference model (FIPS-197).
+"""AES-128 encrypt reference model (FIPS-197), plus CTR mode on top of it.
 
 Golden model for checking the RTL. I implemented the algorithm from the spec
 instead of just calling pycryptodome because I need the round keys and the
@@ -14,6 +14,7 @@ block order, so each column is 4 consecutive bytes.
 """
 
 from Crypto.Cipher import AES
+from Crypto.Util import Counter
 
 SBOX = [
     0x63, 0x7C, 0x77, 0x7B, 0xF2, 0x6B, 0x6F, 0xC5, 0x30, 0x01, 0x67, 0x2B, 0xFE, 0xD7, 0xAB, 0x76,
@@ -112,6 +113,25 @@ def encrypt_block(key, pt, trace=False):
     if trace:
         return ct, log
     return ct
+
+
+def ctr_crypt(key, ctr, data):
+    """CTR mode, the same function encrypts and decrypts: encrypt a counter that
+    goes up by one per block and xor that with the data. ctr is the first 16 byte
+    counter block. Only its last 4 bytes count (and wrap), like the RTL."""
+    nonce, count = ctr[:12], int.from_bytes(ctr[12:], "big")
+    out = b""
+    for i in range(0, len(data), 16):
+        ks = encrypt_block(key, nonce + count.to_bytes(4, "big"))
+        out += bytes(a ^ b for a, b in zip(data[i:i + 16], ks))
+        count = (count + 1) % 2**32
+
+    # same check as encrypt_block, pycryptodome has to agree
+    c = Counter.new(32, prefix=nonce, initial_value=int.from_bytes(ctr[12:], "big"),
+                    allow_wraparound=True)
+    ref = AES.new(key, AES.MODE_CTR, counter=c).encrypt(data)
+    assert out == ref, f"model disagrees with pycryptodome in CTR: {out.hex()} vs {ref.hex()}"
+    return out
 
 
 def self_test():
