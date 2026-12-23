@@ -500,6 +500,24 @@ module tb_aes_axi_lite;
         aresetn <= 1'b1;
         repeat (2) @(posedge clk);
 
+        // +wave saves a short run in wave.vcd and stops, that's what
+        // scripts/plot_wave.py draws: the FIPS-197 block twice in a row, then
+        // once more with a KEY_WIPE in the middle of it
+        if ($test$plusargs("wave")) begin
+            $dumpfile("wave.vcd");
+            $dumpvars(0, dut);
+            load_key(128'h2b7e151628aed2a6abf7158809cf4f3c);
+            repeat (2)
+                encrypt(128'h3243f6a8885a308d313198a2e0370734,
+                        128'h3925841d02dc09fbdc118597196a0b32);
+            write_din(128'h3243f6a8885a308d313198a2e0370734);
+            axi_write(R_CTRL, 32'h2);
+            axi_write(R_CTRL, 32'h8);
+            repeat (5) @(posedge clk);
+            $display("saved wave.vcd, %0d errors", errors);
+            $finish;
+        end
+
         // 1. everything should come out of reset zeroed. DOUT is in this list
         //    now - it used to be wired straight to the core's state register,
         //    so before the first block it read X and this check would have
