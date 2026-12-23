@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 590" width="1240" height="590" font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#33322e">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1276 690" width="1276" height="690" font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#33322e">
 <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2a78d6"/></marker><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#33322e"/></marker></defs>
-<rect width="1240" height="590" fill="#ffffff"/>
-<rect x="478" y="20" width="748" height="506" rx="10" fill="#edf4fc"/>
+<rect width="1276" height="690" fill="#ffffff"/>
+<rect x="478" y="20" width="784" height="606" rx="10" fill="#edf4fc"/>
 <text x="494" y="44" text-anchor="start" font-size="14" fill="#33322e" font-weight="bold">aes_axi_lite (AXI4-Lite slave)</text>
 <rect x="14" y="234" width="80" height="64" rx="6" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/>
 <text x="54.0" y="262.5" text-anchor="middle" font-weight="bold" font-size="15">pc</text>
@@ -12,7 +12,7 @@
 <rect x="304" y="222" width="132" height="88" rx="6" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/>
 <text x="370.0" y="245.5" text-anchor="middle" font-weight="bold" font-size="14">uart_axi_bridge</text>
 <text x="370.0" y="262.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">AXI4-Lite master</text>
-<text x="370.0" y="279.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">K, E, S, Z</text>
+<text x="370.0" y="279.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">K, E, N, C, S, Z</text>
 <text x="370.0" y="296.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">commands</text>
 <polyline points="96,266 134,266" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)" marker-start="url(#k)"/>
 <polyline points="264,266 302,266" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)" marker-start="url(#k)"/>
@@ -23,12 +23,24 @@
 <rect x="496" y="232" width="130" height="68" rx="6" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/>
 <text x="561.0" y="262.5" text-anchor="middle" font-weight="bold" font-size="15">CTRL, STATUS</text>
 <text x="561.0" y="279.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">start, wipe, done</text>
-<rect x="496" y="336" width="130" height="60" rx="6" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
-<text x="561.0" y="362.5" text-anchor="middle" font-weight="bold" font-size="15">DIN0-3</text>
-<text x="561.0" y="379.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">plaintext</text>
-<rect x="496" y="440" width="130" height="60" rx="6" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
-<text x="561.0" y="466.5" text-anchor="middle" font-weight="bold" font-size="15">DOUT0-3</text>
-<text x="561.0" y="483.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">ciphertext</text>
+<rect x="496" y="336" width="130" height="60" rx="6" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/>
+<text x="561.0" y="362.5" text-anchor="middle" font-weight="bold" font-size="15">CTR0-3</text>
+<text x="561.0" y="379.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">+1 for every block</text>
+<rect x="496" y="424" width="130" height="60" rx="6" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
+<text x="561.0" y="450.5" text-anchor="middle" font-weight="bold" font-size="15">DIN0-3</text>
+<text x="561.0" y="467.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">data in</text>
+<rect x="496" y="540" width="130" height="60" rx="6" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
+<text x="561.0" y="566.5" text-anchor="middle" font-weight="bold" font-size="15">DOUT0-3</text>
+<text x="561.0" y="583.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">data out</text>
+<polyline points="626,366 642,366" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+<polyline points="626,454 653,454 653,392" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+<polyline points="653,454 653,554" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+<path d="M644 336 L662 348 V384 L644 396 Z" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/>
+<circle cx="653" cy="570" r="14" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/><path d="M639 570 H667 M653 556 V584" stroke="#33322e" stroke-width="1.5"/>
+<polyline points="639,570 628,570" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+<text x="774" y="560" text-anchor="start" font-size="12.5" fill="#2a78d6">CTR mode: encrypt the counter, then xor that with DIN</text>
+<text x="774" y="582" text-anchor="start" font-size="12.5" fill="#2a78d6">normal mode: encrypt DIN, no xor</text>
+<g transform="translate(36 0)">
 <rect x="668" y="56" width="544" height="456" rx="8" fill="none" stroke="#33322e" stroke-width="1.5" stroke-dasharray="6 5"/>
 <text x="682" y="77" text-anchor="start" font-size="14" fill="#33322e" font-weight="bold">aes_core</text>
 <rect x="700" y="88" width="200" height="72" rx="6" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
@@ -38,13 +50,13 @@
 <rect x="976" y="88" width="216" height="72" rx="6" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
 <text x="1084.0" y="120.5" text-anchor="middle" font-weight="bold" font-size="15">round keys</text>
 <text x="1084.0" y="137.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">11 registers, 128 bit each</text>
-<polyline points="626,120 698,120" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+<polyline points="590,120 698,120" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
 <polyline points="900,124 974,124" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
 <text x="937" y="115" text-anchor="middle" font-size="12" fill="#2a78d6">128</text>
 <rect x="700" y="232" width="200" height="68" rx="6" fill="#ffffff" stroke="#33322e" stroke-width="1.5"/>
 <text x="800.0" y="262.5" text-anchor="middle" font-weight="bold" font-size="15">fsm</text>
 <text x="800.0" y="279.5" text-anchor="middle" font-size="12.5" fill="#6b6a64">idle, expand key, rounds 1-10</text>
-<polyline points="628,266 698,266" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)" marker-start="url(#k)"/>
+<polyline points="592,266 698,266" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)" marker-start="url(#k)"/>
 <polyline points="800,232 800,162" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)"/>
 <polyline points="738,300 738,334" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)"/>
 <text x="746" y="322" text-anchor="start" font-size="12" fill="#6b6a64">round</text>
@@ -67,12 +79,13 @@
 <polyline points="1166,380 1166,432 752,432 752,398" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
 <text x="960" y="451" text-anchor="middle" font-size="12.5" fill="#2a78d6">one round per clock, 10 rounds (the last one skips mixcolumns)</text>
 <polyline points="626,366 698,366" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
-<text x="496" y="414" text-anchor="start" font-size="12" fill="#2a78d6">(xored with round key 0)</text>
-<polyline points="720,396 720,470 628,470" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
-<rect x="478" y="556" width="26" height="18" rx="4" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
-<text x="512" y="570" text-anchor="start" font-size="12.5" fill="#33322e">holds the key or the block, and KEY_WIPE zeros it</text>
-<polyline points="850,565 888,565" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
-<text x="896" y="570" text-anchor="start" font-size="12.5" fill="#33322e">key and data</text>
-<polyline points="1000,565 1038,565" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)"/>
-<text x="1046" y="570" text-anchor="start" font-size="12.5" fill="#33322e">control, bus</text>
+<text x="784" y="418" text-anchor="start" font-size="12" fill="#2a78d6">input is xored with round key 0 first</text>
+<polyline points="720,396 720,570 633,570" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+</g>
+<rect x="478" y="656" width="26" height="18" rx="4" fill="#fdf1ea" stroke="#c4511f" stroke-width="2"/>
+<text x="512" y="670" text-anchor="start" font-size="12.5" fill="#33322e">holds the key or the block, and KEY_WIPE zeros it</text>
+<polyline points="850,665 888,665" fill="none" stroke="#2a78d6" stroke-width="2.2" marker-end="url(#b)"/>
+<text x="896" y="670" text-anchor="start" font-size="12.5" fill="#33322e">key and data</text>
+<polyline points="1000,665 1038,665" fill="none" stroke="#33322e" stroke-width="1.8" marker-end="url(#k)"/>
+<text x="1046" y="670" text-anchor="start" font-size="12.5" fill="#33322e">control, bus</text>
 </svg>
