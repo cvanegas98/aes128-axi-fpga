@@ -205,9 +205,15 @@ module tb_uart_axi_bridge;
         wvalid |-> (wstrb == 4'hf))
         else begin $display("FAIL: bridge drove a partial wstrb"); errors++; end
 
-    a_addr_aligned: assert property (@(posedge clk) disable iff (rst)
-        (awvalid |-> awaddr[1:0] == 2'b00) and (arvalid |-> araddr[1:0] == 2'b00))
-        else begin $display("FAIL: bridge drove an unaligned address"); errors++; end
+    // two separate ones on purpose. xsim gets slower and slower the longer this
+    // tb runs, and joining these with "and" is the one thing no other tb does
+    a_awaddr_aligned: assert property (@(posedge clk) disable iff (rst)
+        awvalid |-> (awaddr[1:0] == 2'b00))
+        else begin $display("FAIL: bridge drove an unaligned write address"); errors++; end
+
+    a_araddr_aligned: assert property (@(posedge clk) disable iff (rst)
+        arvalid |-> (araddr[1:0] == 2'b00))
+        else begin $display("FAIL: bridge drove an unaligned read address"); errors++; end
 
 
     // ---- stall injector ----
@@ -783,14 +789,15 @@ module tb_uart_axi_bridge;
             $display("PASS: 'Z' wipes the key, 'E' is refused until the next 'K'");
 
         // 15. CTR mode. 'N' once and then a 'C' for every block, so the counter
-        //     has to be moving inside the chip. a few whole messages out of
-        //     ctr.txt (the NIST and RFC ones are first), then with the bus stalled
+        //     has to be moving inside the chip. the first 11 blocks of ctr.txt
+        //     are NIST's, the RFC's and the one where the counter wraps, the
+        //     random ones are tb_aes_axi_lite's job. then again with the bus stalled
         e0 = errors;
         for (int slow = 0; slow < 2; slow++) begin
             stall_max = slow ? 4 : 0;
             fd    = open_vec("ctr.txt");
             nline = 0;
-            while (nline < 25 && $fscanf(fd, "%d %h %h %h %h", first, vk, vctr, vpt, vct) == 5) begin
+            while (nline < 11 && $fscanf(fd, "%d %h %h %h %h", first, vk, vctr, vpt, vct) == 5) begin
                 nline++;
                 if (first == 1) begin
                     do_key(vk);
